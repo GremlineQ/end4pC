@@ -54,7 +54,7 @@ All take `toggle` (the default), `open` or `close` unless noted.
 | `audiomenu [open\|close\|tab output\|input\|apps]` | Volume popup |
 | `desktopmenu [open [x y]\|close]` | The desktop's right-click menu |
 | `drives` | Removable drives popup (only while a drive is plugged in) |
-| `game [open\|close]` | Game overlay |
+| `game [open\|close]` | Game overlay on the focused monitor. Enable the crosshair with the target button, then drag it to move it or right-click it to center it. It stays visible and lets clicks through when the overlay closes. |
 | `settings` | Settings window |
 | `tools` | Tools window |
 | `play3r [song or folder]` | The music player: opens it (closes it when open); with a path it plays it |

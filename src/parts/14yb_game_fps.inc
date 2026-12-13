@@ -347,7 +347,7 @@ void openFpsGhost(App& app) {
     GameOverlay& G = app.game;
     if (G.fpsGhostSurface || !app.compositor || !app.layerShell || !app.shm) return;
     fpsLoad(app);
-    const Bar* bar = mainBar(app);
+    const Bar* bar = gameOutputBar(app);
     const int R = kLaunShadow + 4;
     // (a position saved on another screen size must not put the card off the screen)
     if (bar && bar->wpW > 0) G.wx[GwFps] = std::clamp(G.wx[GwFps], 0.0, std::max(0.0, static_cast<double>(bar->wpW) - kGameCardW));

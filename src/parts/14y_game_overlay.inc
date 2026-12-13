@@ -3,11 +3,11 @@
 // comes from end-4's overlay: the content zooms in from 108% to 100% while the dimming fades in.
 constexpr double kGameZoom = 1.08, kGameZoomMs = 320, kGameDimMs = 200, kGameCloseMs = 180, kGameDim = 0.5;
 constexpr double kGameBarY = 50, kGameBtn = 44, kGameCardW = 340, kGameRadius = 28;
-constexpr int kGameCross = 56;
+constexpr int kGameCross = 56, kGameCrossHit = 40;
 
 struct GameHit { Rect r; int id = 0, arg = 0; };
 enum GameId { GhNone = 0, GhTaskbar, GhClose, GhHead, GhVolTrack, GhVolMute, GhRecord, GhShot, GhNoteText, GhNoteCopy, GhResize, GhPin,
-              GhMixTab, GhMixDev, GhMixPick, GhMixApp, GhMixAppMute, GhMicMute, GhMicTrack };
+              GhMixTab, GhMixDev, GhMixPick, GhMixApp, GhMixAppMute, GhMicMute, GhMicTrack, GhCrosshair };
 // The FPS card is parked: no way of counting the frames of another window was accurate enough (see 14yb_game_fps.inc), so it has no button yet.
 constexpr bool kGameFpsReady = false;
 const char* const kGameNames[kGwCount] = {"Resources", "Volume", "Recorder", "Notes", "FPS", "Crosshair"};
@@ -100,6 +100,25 @@ void gameBar(App& app, cairo_t* cr, double x, double y, double w, double h, doub
         setSource(cr, app.color("primary"));
         cairo_fill(cr);
     }
+}
+
+// Ask at the moment the shortcut fires, even if another popup recently cached the focus.
+const Bar* gameFocusedBar(App& app) {
+    if (app.bars.size() > 1) {
+        const std::string info = wmFocusedOutputInfo();
+        const std::string focused = info.substr(0, info.find_first_of(" \n"));
+        for (const auto& bar : app.bars)
+            if (!focused.empty() && bar->connector == focused) return bar.get();
+    }
+    return mainBar(app);
+}
+
+// Pinned cards and the crosshair belong to the same output even if focus has moved.
+// Look it up again by registry name in case it was unplugged.
+const Bar* gameOutputBar(App& app) {
+    for (const auto& bar : app.bars)
+        if (bar->outputName == app.game.outputName) return bar.get();
+    return mainBar(app);
 }
 
 #include "14ya_game_notes.inc"
@@ -429,8 +448,12 @@ void drawGame(App& app) {
     }
     const int W = G.W, H = G.H;
     G.volH = gameVolCardH(app);
-    for (int w = 0; w < GwCrosshair; w++)  // (cards grow with their content: none may run off the screen)
-        if (G.open[w] && w != GwNotes) G.wy[w] = std::clamp(G.wy[w], 0.0, std::max(0.0, H - gameCardH(G, w)));
+    for (int w = 0; w < GwCrosshair; w++) {  // cards can grow, or reopen on a smaller screen
+        if (!G.open[w]) continue;
+        const Rect r = gameCardRect(G, w);
+        G.wx[w] = std::clamp(r.x, 0.0, std::max(0.0, W - r.w));
+        G.wy[w] = std::clamp(r.y, 0.0, std::max(0.0, H - r.h));
+    }
     cairo_t* cr = mkcr(G.cs[idx]);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
@@ -518,7 +541,29 @@ void gameFrameDone(void* d, wl_callback* cb, uint32_t) {
     drawGame(*app);
 }
 
-// ---- the crosshair: its own small surface, centred, with no input ---------------------------------------------------------------
+// ---- the crosshair: its own small surface, with no input ---------------------------------------------------------------
+// Margins and pointer events both use logical coordinates local to the overlay.
+int crossOrigin(int extent, int offset) {
+    return std::clamp((extent - kGameCross) / 2 + offset, 0, std::max(0, extent - kGameCross));
+}
+
+void positionCrosshair(GameOverlay& G) {
+    zwlr_layer_surface_v1_set_margin(G.crossLayer, crossOrigin(G.H, G.crossDy), 0, 0, crossOrigin(G.W, G.crossDx));
+    wl_surface_commit(G.crossSurface);
+}
+
+// While the overlay is closed, use the fullscreen wallpaper's size to keep pinned surfaces in view.
+void gameOutputResized(const Bar& bar) {
+    GameOverlay& G = bar.app->game;
+    if (G.surface || G.outputName != bar.outputName) return;
+    if (G.crossOn) {
+        G.W = static_cast<int>(bar.wpW);
+        G.H = static_cast<int>(bar.wpH);
+        positionCrosshair(G);
+    }
+    if (G.ghostSurface) positionNotesGhost(G, &bar);
+}
+
 void drawCrosshair(App& app) {
     GameOverlay& G = app.game;
     if (!G.crossSurface || !G.crossConfigured) return;
@@ -575,16 +620,17 @@ void closeCrosshair(App& app) {
     G.crossSurface = nullptr;
     G.crossConfigured = false;
     G.crossOn = false;
+    if (G.dragW == GwCrosshair) G.dragW = -1;
 }
 
 void openCrosshair(App& app) {
     GameOverlay& G = app.game;
     if (G.crossSurface || !app.compositor || !app.layerShell || !app.shm) return;
-    const Bar* bar = mainBar(app);
+    const Bar* bar = gameOutputBar(app);
     G.crossSurface = wl_compositor_create_surface(app.compositor);
     attachScale(app, G.crossScale, G.crossSurface, [&app] { drawCrosshair(app); });
     G.crossLayer = zwlr_layer_shell_v1_get_layer_surface(app.layerShell, G.crossSurface, bar ? bar->output : nullptr, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "end4pC-crosshair");
-    zwlr_layer_surface_v1_set_anchor(G.crossLayer, 0);  // (no anchor: the middle of the screen)
+    zwlr_layer_surface_v1_set_anchor(G.crossLayer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
     zwlr_layer_surface_v1_set_size(G.crossLayer, kGameCross, kGameCross);
     zwlr_layer_surface_v1_set_exclusive_zone(G.crossLayer, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(G.crossLayer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
@@ -592,12 +638,12 @@ void openCrosshair(App& app) {
     wl_region* none = wl_compositor_create_region(app.compositor);
     wl_surface_set_input_region(G.crossSurface, none);  // every click goes to the game
     wl_region_destroy(none);
-    wl_surface_commit(G.crossSurface);
+    positionCrosshair(G);
     G.crossOn = true;
 }
 
 // ---- the overlay --------------------------------------------------------------------------------------------------------------------
-void closeGameNow(App& app) {
+void closeGameNow(App& app, bool reopening) {
     GameOverlay& G = app.game;
     if (!G.surface) return;
     if (G.layer) zwlr_layer_surface_v1_destroy(G.layer);
@@ -611,23 +657,25 @@ void closeGameNow(App& app) {
     G.dragW = -1;
     G.volDrag = false;
     G.hits.clear();
-    G.framePending = G.dirty = false;
+    G.framePending = G.dirty = G.pendValid = G.partialRequest = false;
     freeGameBuffers(G);
     app.onGame = false;
     g_gn.selDrag = false;
     G.rsMode = 0;
     G.mixDrag = -1;
     G.mixDevOpen = false;
-    gameNotesGhostSync(app);
+    if (!reopening) gameNotesGhostSync(app);
 }
 
 void onGameConfigure(void* d, zwlr_layer_surface_v1* layer, uint32_t serial, uint32_t w, uint32_t h) {
     auto* app = static_cast<App*>(d);
     zwlr_layer_surface_v1_ack_configure(layer, serial);
     GameOverlay& G = app->game;
+    const bool first = !G.configured;
+    const bool resized = G.W != static_cast<int>(w) || G.H != static_cast<int>(h);
     G.W = static_cast<int>(w);
     G.H = static_cast<int>(h);
-    if (!G.configured) {
+    if (first) {
         G.t0 = std::chrono::steady_clock::now();
         if (!G.placed) {  // first time: the cards sit in a row under the taskbar
             for (int i = 0; i < GwNotes; i++) { G.wx[i] = 60 + i * (kGameCardW + 24); G.wy[i] = 150; }
@@ -640,6 +688,12 @@ void onGameConfigure(void* d, zwlr_layer_surface_v1* layer, uint32_t serial, uin
     }
     G.configured = true;
     drawGame(*app);
+    if (G.crossOn) {
+        if (first) {  // remap above the new overlay, on its output
+            closeCrosshair(*app);
+            openCrosshair(*app);
+        } else if (resized) positionCrosshair(G);
+    }
 }
 void onGameClosed(void* d, zwlr_layer_surface_v1*) { closeGameNow(*static_cast<App*>(d)); }
 const zwlr_layer_surface_v1_listener kGameListener = {onGameConfigure, onGameClosed};
@@ -647,15 +701,21 @@ const zwlr_layer_surface_v1_listener kGameListener = {onGameConfigure, onGameClo
 void openGame(App& app) {
     GameOverlay& G = app.game;
     if (!app.compositor || !app.layerShell || !app.shm) return;
-    if (G.surface) {  // (closing: bring it back)
-        if (G.closing) { G.closing = false; G.t0 = std::chrono::steady_clock::now(); drawGame(app); }
+    if (G.surface && !G.closing) return;
+    const Bar* bar = gameFocusedBar(app);
+    const uint32_t outputName = bar ? bar->outputName : 0;
+    if (G.surface && G.outputName == outputName) {  // closing on the same screen: bring it back
+        G.closing = false;
+        G.t0 = std::chrono::steady_clock::now();
+        drawGame(app);
         return;
     }
+    if (G.surface) closeGameNow(app, true);
+    G.outputName = outputName;
     closeAllPopups(app);
     syncCatcher(app);
     closeNotesGhost(app);
     closeFpsGhost(app);
-    const Bar* bar = mainBar(app);
     G.hover = 0;
     G.closing = false;
     G.surface = wl_compositor_create_surface(app.compositor);
@@ -701,6 +761,7 @@ void tickGame(App& app, std::chrono::steady_clock::time_point now) {
 }
 int gameCursorShape(const App& app) {
     const int over = app.game.hover;
+    if (app.game.dragW == GwCrosshair || over == GhCrosshair * 10) return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE;
     if (g_gn.selDrag || over == GhNoteText * 10) return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT;
     const int id = over / 10, arg = over % 10;
     if (app.game.rsMode == 3 || (id == GhResize && arg == 3)) return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE;
@@ -717,6 +778,14 @@ std::chrono::steady_clock::time_point gameWake(const App& app) {
 
 // ---- input --------------------------------------------------------------------------------------------------------------------------
 int gameHitAt(const GameOverlay& G, double x, double y, GameHit* out = nullptr) {
+    if (G.crossOn) {
+        constexpr double inset = (kGameCross - kGameCrossHit) / 2.0;
+        const Rect target{crossOrigin(G.W, G.crossDx) + inset, crossOrigin(G.H, G.crossDy) + inset, kGameCrossHit, kGameCrossHit};
+        if (target.contains(x, y)) {
+            if (out) *out = {target, GhCrosshair};
+            return GhCrosshair * 10;
+        }
+    }
     for (auto it = G.hits.rbegin(); it != G.hits.rend(); ++it)
         if (it->r.contains(x, y)) { if (out) *out = *it; return it->id * 10 + std::min(it->arg, 9); }
     return 0;
@@ -802,6 +871,18 @@ void gameMotion(App& app) {
         drawGame(app);
         return;
     }
+    if (G.dragW == GwCrosshair) {
+        const auto offset = [](double centre, int extent) {
+            const int delta = static_cast<int>(std::round(centre)) - extent / 2;
+            return crossOrigin(extent, delta) - crossOrigin(extent, 0);
+        };
+        const int dx = offset(app.pointerX - G.grabX, G.W), dy = offset(app.pointerY - G.grabY, G.H);
+        if (dx == G.crossDx && dy == G.crossDy) return;
+        G.crossDx = dx;
+        G.crossDy = dy;
+        positionCrosshair(G);
+        return;
+    }
     if (G.dragW >= 0) {  // only the part the card passed over is damaged
         const Rect before = gameCardRect(G, G.dragW);
         G.wx[G.dragW] = std::clamp(app.pointerX - G.grabX, 0.0, std::max(0.0, G.W - before.w));
@@ -834,8 +915,9 @@ void gameMotion(App& app) {
 
 void gameButton(App& app, uint32_t button, bool pressed) {
     GameOverlay& G = app.game;
-    if (button != 0x110) return;
+    if (button != BTN_LEFT && button != BTN_RIGHT) return;
     if (!pressed) {
+        if (button != BTN_LEFT) return;
         const bool was = G.dragW >= 0 || G.volDrag || G.rsMode != 0 || g_gn.selDrag || G.mixDrag != -1;
         if (G.mixDrag != -1) {  // the last value goes out whatever the pace of the drag was
             for (const GameHit& h : G.hits)
@@ -845,18 +927,33 @@ void gameButton(App& app, uint32_t button, bool pressed) {
         }
         if (G.rsMode != 0 || G.dragW == GwNotes) { G.rsMode = 0; gnSaveState(app); }
         if (G.dragW == GwFps) fpsSaveState(app);
+        const bool movedCross = G.dragW == GwCrosshair;
         g_gn.selDrag = false;
         G.dragW = -1;
         G.volDrag = false;
-        if (was) drawGame(app);
+        if (movedCross) gameMotion(app);
+        else if (was) drawGame(app);
         return;
     }
     if (G.closing) return;
     GameHit h;
     const int over = gameHitAt(G, app.pointerX, app.pointerY, &h);
+    if (button == BTN_RIGHT) {
+        if (h.id == GhCrosshair && G.dragW < 0) {
+            G.crossDx = G.crossDy = 0;
+            positionCrosshair(G);
+            gameMotion(app);
+        }
+        return;
+    }
     if (over == 0) { retractGame(app); return; }  // (the dimmed screen: a click closes)
     if (h.id != GhNoteText && h.id != GhNoteCopy) g_gn.focus = false;
     switch (h.id) {
+        case GhCrosshair:
+            G.dragW = GwCrosshair;
+            G.grabX = app.pointerX - (h.r.x + h.r.w / 2);
+            G.grabY = app.pointerY - (h.r.y + h.r.h / 2);
+            break;
         case GhTaskbar:
             if (h.arg == GwCrosshair) { if (G.crossOn) closeCrosshair(app); else openCrosshair(app); }
             else {

@@ -156,6 +156,7 @@ void onPointerEnter(void* d, wl_pointer*, uint32_t serial, wl_surface* surface, 
     if (app->onBtMenu) btMenuMotion(*app);
     if (app->onDrives) drivesMenuMotion(*app);
     if (app->onIsland) islandCardMotion(*app);
+    if (app->onGame) gameMotion(*app);
     islandHoverCheck(*app);
     if (app->onDmenu) dmenuMotion(*app);
     if (app->onDesk) deskMotion(*app, *app->onDesk);

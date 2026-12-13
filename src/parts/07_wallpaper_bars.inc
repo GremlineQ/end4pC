@@ -397,6 +397,7 @@ void onWpConfigure(void* userData, zwlr_layer_surface_v1* layerSurface, uint32_t
     if (bar->app->dmenu.open() && bar->app->dmenu.connector == bar->connector) closeDesktopMenu(*bar->app);
     bar->wpW = width;
     bar->wpH = height;
+    gameOutputResized(*bar);
     drawWallpaper(*bar, *bar->app);
 }
 void onWpClosed(void*, zwlr_layer_surface_v1*) {}

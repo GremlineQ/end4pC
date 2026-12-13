@@ -1711,6 +1711,7 @@ struct DeskViz {
 };
 
 struct GameOverlay {  // the game overlay (SUPER + G)
+    uint32_t outputName = 0;  // registry name of the output chosen when opening
     wl_surface* surface = nullptr;
     hidpi::SurfaceScale scale;
     zwlr_layer_surface_v1* layer = nullptr;
@@ -1747,6 +1748,7 @@ struct GameOverlay {  // the game overlay (SUPER + G)
     hidpi::SurfaceScale crossScale;
     zwlr_layer_surface_v1* crossLayer = nullptr;
     bool crossConfigured = false, crossOn = false;
+    int crossDx = 0, crossDy = 0;  // logical pixels from the centre
     // two buffers kept and reused (a new 8 MB one on every move made dragging crawl), one redraw per frame, and only the moved part damaged
     wl_buffer* buf[2] = {nullptr, nullptr};
     void* mem[2] = {nullptr, nullptr};
@@ -2151,10 +2153,11 @@ void drivesMenuMotion(App& app);
 void drivesMenuButton(App& app, uint32_t button, bool pressed);
 bool drivesIconPressed(const App& app);
 void oskDragOther(App& app, double x, double y);
+void gameOutputResized(const Bar& bar);
 void toggleGame(App& app);
 void openGame(App& app);
 void retractGame(App& app);
-void closeGameNow(App& app);
+void closeGameNow(App& app, bool reopening = false);
 void gameMotion(App& app);
 void gameButton(App& app, uint32_t button, bool pressed);
 void drawGame(App& app);

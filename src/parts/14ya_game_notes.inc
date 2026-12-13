@@ -397,25 +397,35 @@ void onNotesGhostConfigure(void* d, zwlr_layer_surface_v1* layer, uint32_t seria
     drawNotesGhost(*app);
 }
 
+void positionNotesGhost(GameOverlay& G, const Bar* bar) {
+    const int R = kLaunShadow + 4;
+    double x = G.wx[GwNotes], y = G.wy[GwNotes];
+    if (bar && bar->wpW && bar->wpH) {
+        x = std::clamp(x, 0.0, std::max(0.0, bar->wpW - G.nw));
+        y = std::clamp(y, 0.0, std::max(0.0, bar->wpH - G.nh));
+    }
+    zwlr_layer_surface_v1_set_margin(G.ghostLayer, static_cast<int>(y) - R, 0, 0, static_cast<int>(x) - R);
+    wl_surface_commit(G.ghostSurface);
+}
+
 void openNotesGhost(App& app) {
     GameOverlay& G = app.game;
     if (G.ghostSurface || !app.compositor || !app.layerShell || !app.shm) return;
     gnLoad(app);
-    const Bar* bar = mainBar(app);
+    const Bar* bar = gameOutputBar(app);
     const int R = kLaunShadow + 4;
     G.ghostSurface = wl_compositor_create_surface(app.compositor);
     attachScale(app, G.ghostScale, G.ghostSurface, [&app] { drawNotesGhost(app); });
     G.ghostLayer = zwlr_layer_shell_v1_get_layer_surface(app.layerShell, G.ghostSurface, bar ? bar->output : nullptr, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "end4pC-game-notes");
     zwlr_layer_surface_v1_set_anchor(G.ghostLayer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
     zwlr_layer_surface_v1_set_size(G.ghostLayer, static_cast<int>(G.nw) + 2 * R, static_cast<int>(G.nh) + 2 * R);
-    zwlr_layer_surface_v1_set_margin(G.ghostLayer, static_cast<int>(G.wy[GwNotes]) - R, 0, 0, static_cast<int>(G.wx[GwNotes]) - R);
     zwlr_layer_surface_v1_set_exclusive_zone(G.ghostLayer, -1);
     zwlr_layer_surface_v1_set_keyboard_interactivity(G.ghostLayer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     wl_region* none = wl_compositor_create_region(app.compositor);
     wl_surface_set_input_region(G.ghostSurface, none);
     wl_region_destroy(none);
     zwlr_layer_surface_v1_add_listener(G.ghostLayer, &kNotesGhostListener, &app);
-    wl_surface_commit(G.ghostSurface);
+    positionNotesGhost(G, bar);
 }
 
 // The ghost is there while the card is pinned and open and the overlay is not.
