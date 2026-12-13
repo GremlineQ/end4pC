@@ -253,7 +253,7 @@ std::vector<Row> hyprRows() {
         {Choice, "mon:transform", "Orientation", "Turn the picture of this screen.", {{"0", "Normal"}, {"1", "90°"}, {"2", "180°"}, {"3", "270°"}}},
         {Text, "mon:position", "Position", "Where this screen sits in the layout, as XxY, like 1920x0 for one to the right of a 1920 wide screen."},
         {Choice, "mon:bitdepth", "Bit depth", "10 bit shows smoother colors, if the screen and the cable can do it.", {{"8", "8 bit"}, {"10", "10 bit"}}},
-        {Split, "mon:cm", "Color management", "How colors are handled on this screen. Auto is right for most.", {{"auto", "Auto"}, {"srgb", "sRGB"}, {"wide", "Wide"}, {"edid", "EDID"}, {"hdr", "HDR"}, {"hdredid", "HDR (EDID)"}}},
+        {Split, "mon:cm", "Color management", "How colors are handled on this screen. Wide gamut screens: Display P3 matches a DCI-P3 panel, Wide is BT.2020.", {{"auto", "Auto"}, {"srgb", "sRGB"}, {"dp3", "Display P3"}, {"dcip3", "DCI-P3"}, {"adobe", "Adobe RGB"}, {"wide", "Wide"}, {"edid", "EDID"}, {"hdr", "HDR"}, {"hdredid", "HDR (EDID)"}}},
         {Choice, "wallpaperPrimaryMonitor", "Wallpaper color source", "Use a monitor’s wallpaper or the default wallpaper to generate the shell colors.", {}},
         {Choice, "hypr:general:layout", "Tiling layout", "How windows share the screen.", {{"dwindle", "Dwindle"}, {"master", "Master"}, {"scrolling", "Scrolling"}}},
         {Toggle, "hypr:dwindle:preserve_split", "Preserve split direction", "Dwindle: keep a split's direction when windows come and go."},
