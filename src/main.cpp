@@ -457,6 +457,9 @@ int main(int argc, char** argv) {
 
     int audioFd = startAudioWatcher();
     readVolume(app);
+    // PipeWire can set up the default sink and restore its saved volume after the shell starts.
+    // Keep that startup traffic quiet. Explicit volume shortcuts can still show the OSD immediately.
+    const auto volumeOsdReadyAt = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     if (quickIsShown(app, kQaMic)) app.micMuted = readMicMuted();
     if (quickIsShown(app, kQaPerf)) app.perfProfile = readPerfProfile();
     int netFd = startNetlink();
@@ -1082,7 +1085,11 @@ int main(int argc, char** argv) {
             std::string audioEvents;
             ssize_t got;
             while ((got = read(audioFd, junk, sizeof junk)) > 0) audioEvents.append(junk, static_cast<size_t>(got));
-            if (audioEventsChangeVolume(audioEvents) && readVolume(app)) { showOsd(app, OsdVolume); drawAll(app); }
+            const bool hadVolume = app.volumeKnown;
+            if (audioEventsChangeVolume(audioEvents) && readVolume(app)) {
+                if (hadVolume && std::chrono::steady_clock::now() >= volumeOsdReadyAt) showOsd(app, OsdVolume);
+                drawAll(app);
+            }
             if (app.amenu.open()) {
                 drawAudioMenu(app);
                 if (audioEventsChangeDevices(audioEvents)) startAudioDevicesJob(app);

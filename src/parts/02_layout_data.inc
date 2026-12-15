@@ -609,6 +609,7 @@ bool readVolume(App& app) {
     const bool changed = pct != app.volume || muted != app.muted;
     app.volume = pct;
     app.muted = muted;
+    app.volumeKnown = true;
     return changed;
 }
 

@@ -1914,6 +1914,7 @@ struct App {
     std::chrono::steady_clock::time_point musicArtRetryAt{};
     cairo_surface_t* musicArt = nullptr;
     int volume = 0;
+    bool volumeKnown = false;
     bool micMuted = false;
     std::string perfProfile;
     std::string netKind = "none";
