@@ -1201,7 +1201,15 @@ constexpr const char* kImeModifiers[] = {
 };
 constexpr std::string_view kFcitxModifiers[] = {"Control", "Shift", "Alt", "Super"};
 constexpr double kLockMargin = 72, kPasswordWidth = 320, kPasswordHeight = 52;
-constexpr double kImeGap = 10, kImeWidth = 52;
+constexpr double kLockControlSize = 34, kImeGap = 10;
+constexpr double kImeLeft = kLockMargin + kPasswordWidth + kImeGap;
+constexpr double kLockControlInset = (kPasswordHeight - kLockControlSize) / 2;
+constexpr int kLockControlIconSize = 22;
+
+bool lockImeContains(double x, double y, int height) {
+    const double top = height - kLockMargin - kPasswordHeight + kLockControlInset;
+    return x >= kImeLeft && x < kImeLeft + kLockControlSize && y >= top && y < top + kLockControlSize;
+}
 constexpr const char* kSni = "org.kde.StatusNotifierItem";
 constexpr const char* kWatcher = "org.kde.StatusNotifierWatcher";
 
@@ -1411,8 +1419,8 @@ bool activateFcitxTray() {
     return true;
 }
 
-constexpr double kPowerGap = 6, kPowerButtonWidth = 34, kBatteryWidth = 70;
-constexpr double kPowerStripHeight = 34, kPowerMenuWidth = 148, kPowerMenuRow = 34, kPowerMenuPad = 4;
+constexpr double kPowerGap = 6, kPowerButtonWidth = kLockControlSize, kBatteryWidth = 70;
+constexpr double kPowerStripHeight = kLockControlSize, kPowerMenuWidth = 148, kPowerMenuRow = 34, kPowerMenuPad = 4;
 
 struct LockPowerLayout {
     double batteryX, buttonX, buttonY, menuX, menuY;
@@ -1421,12 +1429,10 @@ struct LockPowerLayout {
 LockPowerLayout lockPowerLayout(int width, int height, bool imeVisible) {
     const double batterySpace = g.battery.present ? kBatteryWidth + kPowerGap : 0;
     const double stripWidth = kPowerButtonWidth + batterySpace;
-    const double nextToPassword = kLockMargin + kPasswordWidth + kImeGap +
-        (imeVisible ? kImeWidth + kImeGap : 0);
+    const double nextToPassword = kImeLeft + (imeVisible ? kLockControlSize + kPowerGap : 0);
     const bool atTop = nextToPassword + stripWidth + kPowerGap + kPowerMenuWidth + 16 > width;
     const double x = atTop ? std::max(0.0, width - stripWidth - 16) : nextToPassword;
-    const double y = (atTop ? 16 : height - kLockMargin - kPasswordHeight) +
-        (kPasswordHeight - kPowerStripHeight) / 2;
+    const double y = (atTop ? 16 : height - kLockMargin - kPasswordHeight) + kLockControlInset;
     const double buttonX = x + batterySpace;
     const double menuX = atTop ? std::max(0.0, buttonX + kPowerButtonWidth - kPowerMenuWidth) :
         buttonX + kPowerButtonWidth + kPowerGap;
@@ -1438,7 +1444,7 @@ LockPowerLayout lockPowerLayout(int width, int height, bool imeVisible) {
 void paintLockPower(cairo_t* cr, int width, int height, bool imeVisible, const Color& white) {
     const auto layout = lockPowerLayout(width, height, imeVisible);
     const double y = layout.buttonY, cy = y + kPowerStripHeight / 2;
-    constexpr int batteryGlyphSize = 20, powerGlyphSize = 22;
+    constexpr int batteryGlyphSize = 20, powerGlyphSize = kLockControlIconSize;
     const double scale = hidpi::scaleOf(cr);
     const auto drawGlyph = [&](const char* name, double x, double centerY, int size, const Color& ink) {
         const auto snap = [scale](double position) { return std::round(position * scale) / scale; };
@@ -1543,12 +1549,12 @@ void paintFrame(cairo_t* cr, int W, int H, const std::string& connector = {}) {
     }
     const bool imeVisible = !ime.service.empty();
     if (imeVisible) {
-        const double bx = M + kPasswordWidth + kImeGap;
-        rrect(cr, bx, y, kImeWidth, kPasswordHeight, kPasswordHeight / 2);
+        const double top = y + kLockControlInset;
+        rrect(cr, kImeLeft, top, kLockControlSize, kLockControlSize, kLockControlSize / 2);
         cairo_set_source_rgba(cr, 1, 1, 1, 0.14);
         cairo_fill(cr);
-        constexpr int size = 24;
-        const double ix = bx + (kImeWidth - size) / 2, iy = y + (kPasswordHeight - size) / 2;
+        constexpr int size = kLockControlIconSize;
+        const double ix = kImeLeft + (kLockControlSize - size) / 2, iy = top + (kLockControlSize - size) / 2;
         if (ime.icon) {
             cairo_save(cr);
             cairo_translate(cr, ix, iy);
@@ -2131,8 +2137,7 @@ void updateLockCursor(LockPower power, int player) {
             if (g_ptrY < bottom - kPasswordHeight || g_ptrY >= bottom) break;
             if (g_ptrX >= kLockMargin && g_ptrX < kLockMargin + kPasswordWidth)
                 shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT;
-            else if (const double imeLeft = kLockMargin + kPasswordWidth + kImeGap;
-                     g_ptrX >= imeLeft && g_ptrX < imeLeft + kImeWidth) {
+            else if (lockImeContains(g_ptrX, g_ptrY, output->h)) {
                 std::lock_guard<std::mutex> lock(g_imeMutex);
                 if (!g_imeItem.service.empty()) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
             }
@@ -2205,12 +2210,10 @@ void onPtrButton(void*, wl_pointer*, uint32_t, uint32_t, uint32_t button, uint32
         drawAll();
         return;
     }
-    const double imeLeft = kLockMargin + kPasswordWidth + kImeGap;
-    if (g.status != App::Checking && g_ptrX >= imeLeft && g_ptrX < imeLeft + kImeWidth) {
+    if (g.status != App::Checking) {
         for (const auto& output : g.outputs) {
             if (!output->fullLockScreen || output->surface != g_ptrSurface) continue;
-            const double bottom = output->h - kLockMargin;
-            if (g_ptrY >= bottom - kPasswordHeight && g_ptrY < bottom && activateFcitxTray()) return;
+            if (lockImeContains(g_ptrX, g_ptrY, output->h) && activateFcitxTray()) return;
         }
     }
     const int id = playerHitAt(g_ptrX, g_ptrY);
