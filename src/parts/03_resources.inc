@@ -101,22 +101,11 @@ bool updateBattery(App& app) {
         char st[32] = "";
         if (std::sscanf(app.batFake.c_str(), "%d %31s", &pct, st) >= 1) { present = true; charging = std::string(st) == "Charging" || std::string(st) == "Full"; }
     } else {
-        std::error_code ec;
-        for (const auto& e : std::filesystem::directory_iterator("/sys/class/power_supply", ec)) {
-            auto rd = [&](const char* f) { std::ifstream in(e.path() / f); std::string v; std::getline(in, v); return v; };
-            const std::string type = rd("type");
-            if (type != "Battery") {
-                if (!plugged && (type == "Mains" || rd("scope") == "System"))
-                    plugged = rd("online") == "1";
-                continue;
-            }
-            if (present || rd("scope") == "Device" || rd("present") == "0") continue;
-            const std::string cap = rd("capacity"), st = rd("status");
-            if (cap.empty() || cap.find_first_not_of("0123456789") != std::string::npos) continue;
-            present = true;
-            pct = std::clamp(std::atoi(cap.c_str()), 0, 100);
-            charging = st == "Charging" || st == "Full";
-        }
+        const SystemBattery battery = readSystemBattery();
+        present = battery.present;
+        pct = battery.percent;
+        charging = battery.charging || battery.full;
+        plugged = battery.plugged;
     }
     plugged = plugged || charging;
     {

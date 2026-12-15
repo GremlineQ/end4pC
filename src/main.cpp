@@ -5,6 +5,7 @@
 #include <future>
 #include <iomanip>
 #include "identity.h"
+#include "power_supply.h"
 #include "gpuinfo.h"
 #include "hotcorners.h"
 #include "wsmonitors.h"

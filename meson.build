@@ -85,7 +85,7 @@ executable('end4pC-lock', 'src/lock.cpp', generated,
   dependencies: [wayland_client, pangocairo, pangoft2, fontconfig, gdkpixbuf, rsvg, xkb, pam, threads, gio],
   install: false)
 
-# Test build: unlocks itself after 16 seconds. Never installed or bound to a key.
+# Test build: unlocks itself after 16 seconds and disables system power requests. Never installed or bound to a key.
 executable('end4pC-lock-debug', 'src/lock.cpp', generated,
   cpp_args: ['-DLOCK_DEBUG=16'],
   dependencies: [wayland_client, pangocairo, pangoft2, fontconfig, gdkpixbuf, rsvg, xkb, pam, threads, gio],
