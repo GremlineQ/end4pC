@@ -30,6 +30,26 @@ hl.layer_rule({match = {namespace = "end4pC-capture"}, no_anim = true})
 hl.layer_rule({match = {namespace = "end4pC-launcher"}, blur = true, xray = false, ignore_alpha = 0.35})
 hl.layer_rule({match = {namespace = "end4pC-launcher"}, no_anim = true})
 
+-- When the launcher closes, Hyprland can refocus the window underneath an empty scratchpad
+-- and hide it. An app that asks an existing process to open a window won't inherit the exec
+-- workspace rule. Keep the scratchpad visible for that window, or when cancelling the launcher.
+hl.on("layer.closed", function(layer)
+    if layer.namespace ~= "end4pC-launcher" then return end
+    local monitor = layer.monitor
+    if not monitor or not monitor.focused then return end
+    local workspace, special = monitor.active_workspace, monitor.active_special_workspace
+    if not workspace or not special or not special.is_empty then return end
+
+    -- toggle_special takes the bare name. Older Hyprland versions only expose name.
+    local name = (special.addressable_name or special.name):gsub("^special:", "")
+    hl.timer(function()
+        -- Let focus settle first. Never toggle off a visible scratchpad or follow a workspace switch.
+        if hl.get_active_monitor() == monitor and monitor.active_workspace == workspace and not monitor.active_special_workspace then
+            hl.dispatch(hl.dsp.workspace.toggle_special(name))
+        end
+    end, { type = "oneshot", timeout = 1 })
+end)
+
 -- Notification popups (cards at the top right). Same blur as the bar so they follow barOpacity; the surface is much
 -- taller than the cards, so ignore_alpha keeps the blur off the transparent rest.
 hl.layer_rule({match = {namespace = "end4pC-notifications"}, blur = true, xray = false, ignore_alpha = 0.05})
