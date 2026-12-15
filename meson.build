@@ -129,6 +129,15 @@ test('tools_tabs', executable('tools_tabs-test', 'tests/tools_tabs/test_tools_ta
 # The workspaces a bar shows with several screens (src/wsmonitors.h): `meson test -C build`, or tests/wsmonitors/run.sh
 test('wsmonitors', executable('wsmonitors-test', 'tests/wsmonitors/test_wsmonitors.cpp', install: false))
 
+lua = find_program('lua5.5', 'lua5.4', 'lua5.3', 'lua5.2', 'lua', required: false)
+if lua.found()
+  # Lua 5.1 lacks the loadfile environment argument used by the test.
+  lua_supports_env = run_command(lua, '-e', 'assert(_VERSION ~= "Lua 5.1")', check: false)
+  if lua_supports_env.returncode() == 0
+    test('hyprland-launcher', lua, args: files('tests/wsmonitors/test_launcher.lua'), workdir: meson.project_source_root())
+  endif
+endif
+
 # The display name and the host name (src/identity.h): `meson test -C build`, or tests/identity/run.sh
 test('identity', executable('identity-test', 'tests/identity/test_identity.cpp', install: false))
 
