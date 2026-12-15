@@ -16,7 +16,7 @@
 | **System** | Lock screen (`ext-session-lock` + PAM; you choose which monitors show the full lock screen), login screen (`end4pC-greet` under greetd, in a private mango/niri/Hyprland/sway host; optional, see [install](install.md#login-screen-greetd)), polkit authentication agent, removable drives popup (`udisks2`), game overlay (with a volume mixer and a GPU row), per-monitor hot corners, volume limit and step (above 100% when you allow it), do-not-disturb. |
 | **Settings app** | Almost everything is configurable from the GUI (also your display name and the hostname, the placement of the player and notification popups, and the odds provider of Score); it saves to `~/.local/share/end4pC/config.json`. |
 
-On Hyprland, the launcher targets the visible special workspace on the focused monitor. Apps that open windows through a running process, including some D-Bus-activated apps, may still follow their own workspace placement.
+On Hyprland, the launcher targets the visible special workspace on the focused monitor. The bundled Hyprland rules keep an empty scratchpad open when the launcher closes, so an already-running app can open a new window there too. Apps that reuse an existing window or choose their own workspace may behave differently.
 
 > [!NOTE]
 > The shell is also its own command line: every panel, widget and setting can be driven from a terminal or a key bind. See the [command line reference](commands.md).
