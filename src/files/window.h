@@ -1207,7 +1207,7 @@ FieldRef fieldRef(int which) {
     return {&f.s, &f.cur, &f.anchor, f.textX};
 }
 size_t fieldIndexAtPointer(const FieldRef& r) {
-    PangoLayout* layout = addressLayout(g_measure, *r.text);
+    PangoLayout* layout = fieldLayout(g_measure, *r.text);
     const size_t at = textsel::indexAtX(layout, *r.text, g.px - r.x0);
     g_object_unref(layout);
     return at;

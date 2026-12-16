@@ -70,6 +70,7 @@ struct Field {
     std::string s;
     size_t cur = 0;
     size_t anchor = std::string::npos;  // the other end of the selection (npos or equal to cur: nothing selected)
+    double scroll = 0;
     double textX = 0;                   // where the text starts on screen (set when drawn; a click uses it)
 };
 

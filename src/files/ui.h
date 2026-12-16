@@ -52,6 +52,55 @@ void discButton(cairo_t* cr, const Rect& r, int id, const char* ic, bool active 
     icon(cr, ic, r.x + (r.w - 22) / 2, r.y + (r.h - 22) / 2, 22, fg, enabled ? 1.0 : 0.38);
 }
 
+PangoLayout* fieldLayout(PangoLayout* basis, const std::string& value) {
+    PangoLayout* layout = pango_layout_new(pango_layout_get_context(basis));
+    setFont(layout, 15, false);
+    pango_layout_set_auto_dir(layout, false);
+    pango_layout_set_single_paragraph_mode(layout, true);
+    pango_layout_set_text(layout, value.c_str(), -1);
+    return layout;
+}
+
+// Draw the same unellipsized layout used for pointer hit testing and return its screen origin.
+double drawFieldText(cairo_t* cr, const Rect& field, std::string& value, size_t caretIndex, size_t anchorIndex,
+                     double& scroll, bool focused) {
+    const double width = field.w;
+    PangoLayout* layout = fieldLayout(g_measure, value);
+    if (anchorIndex > value.size()) anchorIndex = caretIndex;
+    textsel::Field selection(value, caretIndex, anchorIndex);
+    const double caret = textsel::xAtIndex(layout, selection.caret);
+    if (caret < scroll) scroll = caret;
+    if (caret > scroll + width - 2) scroll = caret - width + 2;
+    int textW = 0, textH = 0;
+    pango_layout_get_pixel_size(layout, &textW, &textH);
+    scroll = std::clamp(scroll, 0.0, std::max(0.0, textW - width + 2));
+    const double x = field.x - scroll, y = field.y + (field.h - textH) / 2;
+    cairo_save(cr);
+    cairo_rectangle(cr, field.x, field.y + 2, width, field.h - 4);
+    cairo_clip(cr);
+    if (focused && selection.hasSel()) {
+        int* ranges = nullptr;
+        int count = 0;
+        pango_layout_line_get_x_ranges(pango_layout_get_line_readonly(layout, 0), selection.lo(), selection.hi(), &ranges, &count);
+        src(cr, color("primary"), 0.35);
+        for (int i = 0; i < count; ++i)
+            cairo_rectangle(cr, x + ranges[2 * i] / double(PANGO_SCALE), y,
+                            (ranges[2 * i + 1] - ranges[2 * i]) / double(PANGO_SCALE), textH);
+        cairo_fill(cr);
+        g_free(ranges);
+    }
+    src(cr, color("on_surface"));
+    cairo_move_to(cr, x, y);
+    pango_cairo_show_layout(cr, layout);
+    if (focused && g.caretOn && !selection.hasSel()) {
+        cairo_rectangle(cr, x + caret, y, 1.5, textH);
+        cairo_fill(cr);
+    }
+    cairo_restore(cr);
+    g_object_unref(layout);
+    return x;
+}
+
 void drawField(cairo_t* cr, const Rect& r, int id, Field& f, int which, const std::string& placeholder, bool clearButton, bool searchIcon = true) {
     const bool focused = g.focus == which, hov = hot(r, id);
     const Color bg = color(focused ? "surface_container_highest" : "surface_container_high");
@@ -65,23 +114,10 @@ void drawField(cairo_t* cr, const Rect& r, int id, Field& f, int which, const st
         cairo_stroke(cr);
     }
     if (searchIcon) icon(cr, "magnifer", r.x + 14, r.y + (r.h - 22) / 2, 22, color("on_surface_variant"));
-    const double lead = searchIcon ? 44 : 18, tx = r.x + lead, tw = r.w - lead - (clearButton && !f.s.empty() ? 44 : 16);
-    f.textX = tx;
-    if (focused && f.anchor <= f.s.size() && f.anchor != f.cur) {  // the selection's highlight
-        const size_t lo = std::min(f.anchor, f.cur), hi = std::max(f.anchor, f.cur);
-        const double x0 = std::min(textWidth(f.s.substr(0, lo), 15, false), tw), x1 = std::min(textWidth(f.s.substr(0, hi), 15, false), tw);
-        src(cr, color("primary"), 0.35);
-        rrect(cr, tx + x0 - 1, r.y + (r.h - 22) / 2, x1 - x0 + 2, 22, 5);
-        cairo_fill(cr);
-    }
+    const double lead = searchIcon ? 44 : 18, tx = r.x + lead;
+    const double tw = std::max(1.0, r.w - lead - (clearButton && !f.s.empty() ? 44 : 16));
     if (f.s.empty()) text(cr, placeholder, tx, r.y + (r.h - 18) / 2, 15, false, color("on_surface_variant"), 0.7, tw);
-    else text(cr, f.s, tx, r.y + (r.h - 18) / 2, 15, false, color("on_surface"), 1, tw);
-    if (focused && g.caretOn && !(f.anchor <= f.s.size() && f.anchor != f.cur)) {
-        const double cw = textWidth(f.s.substr(0, std::min(f.cur, f.s.size())), 15, false);
-        src(cr, color("on_surface"));
-        cairo_rectangle(cr, tx + std::min(cw, tw), r.y + (r.h - 22) / 2, 2, 22);
-        cairo_fill(cr);
-    }
+    f.textX = drawFieldText(cr, {tx, r.y, tw, r.h}, f.s, f.cur, f.anchor, f.scroll, focused);
     if (clearButton && !f.s.empty()) {
         const Rect x{r.x + r.w - 36, r.y + (r.h - 28) / 2, 28, 28};
         const bool xh = hot(x, SearchClear);
@@ -91,15 +127,6 @@ void drawField(cairo_t* cr, const Rect& r, int id, Field& f, int which, const st
 }
 
 // ---- the header ------------------------------------------------------------------------------------------------------------------------
-PangoLayout* addressLayout(PangoLayout* basis, const std::string& address) {
-    PangoLayout* layout = pango_layout_new(pango_layout_get_context(basis));
-    setFont(layout, 15, false);
-    pango_layout_set_auto_dir(layout, false);
-    pango_layout_set_single_paragraph_mode(layout, true);
-    pango_layout_set_text(layout, address.c_str(), -1);
-    return layout;
-}
-
 void drawAddress(cairo_t* cr, const Rect& r) {
     Pane& p = pane();
     g.addressHints.anchor = r;
@@ -118,38 +145,8 @@ void drawAddress(cairo_t* cr, const Rect& r) {
          color(hovered ? "primary" : "on_surface_variant"));
     p.addressTextX = field.x + 12;
     const double width = std::max(1.0, field.w - 16);
-    PangoLayout* layout = addressLayout(g_measure, p.address.s);
-    textsel::Field selection(p.address.s, p.address.cur, p.addressAnchor);
-    const double caret = textsel::xAtIndex(layout, selection.caret);
-    if (caret < p.addressScroll) p.addressScroll = caret;
-    if (caret > p.addressScroll + width - 2) p.addressScroll = caret - width + 2;
-    int textW = 0, textH = 0;
-    pango_layout_get_pixel_size(layout, &textW, &textH);
-    p.addressScroll = std::clamp(p.addressScroll, 0.0, std::max(0.0, textW - width + 2));
-    const double x = p.addressTextX - p.addressScroll, y = r.y + (r.h - textH) / 2;
-    cairo_save(cr);
-    cairo_rectangle(cr, p.addressTextX, r.y + 2, width, r.h - 4);
-    cairo_clip(cr);
-    if (selection.hasSel()) {
-        int* ranges = nullptr;
-        int count = 0;
-        pango_layout_line_get_x_ranges(pango_layout_get_line_readonly(layout, 0), selection.lo(), selection.hi(), &ranges, &count);
-        src(cr, color("primary"), 0.35);
-        for (int i = 0; i < count; ++i)
-            cairo_rectangle(cr, x + ranges[2 * i] / double(PANGO_SCALE), y,
-                            (ranges[2 * i + 1] - ranges[2 * i]) / double(PANGO_SCALE), textH);
-        cairo_fill(cr);
-        g_free(ranges);
-    }
-    src(cr, color("on_surface"));
-    cairo_move_to(cr, x, y);
-    pango_cairo_show_layout(cr, layout);
-    if (g.caretOn && !selection.hasSel()) {
-        cairo_rectangle(cr, x + caret, y, 1.5, textH);
-        cairo_fill(cr);
-    }
-    cairo_restore(cr);
-    g_object_unref(layout);
+    drawFieldText(cr, {p.addressTextX, r.y, width, r.h}, p.address.s, p.address.cur, p.addressAnchor,
+                  p.addressScroll, true);
 }
 
 bool addressHintsCurrent() {
