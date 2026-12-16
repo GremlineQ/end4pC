@@ -196,6 +196,9 @@ def edit(sets, resets):
     write_atomic(OVERRIDES, "".join(out))
     for k, v in sets:  # Apply the values live, without waiting for a reload
         subprocess.run(["hyprctl", "eval", lua_line(k, v).strip()], capture_output=True)
+    if "input:accel_profile" in resets:
+        # Hyprland's Lua API accepts named profiles but rejects its unset default.
+        subprocess.run(["hyprctl", "reload"], capture_output=True)
 
 
 def dump(keys):

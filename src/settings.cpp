@@ -2314,11 +2314,16 @@ double springValue(const std::string& key, double target) {
 bool stepSprings(double dt) {
     constexpr double kStiffness = 900, kDamping = 46;
     dt = std::min(dt, 1.0 / 30);
+    // Large Euler steps can make the highlight oscillate instead of settling.
+    const int steps = std::max(1, static_cast<int>(std::ceil(dt * 120)));
+    const double step = dt / steps;
     bool moving = false;
     for (auto& [key, a] : g_springs) {
         if (std::fabs(a.target - a.x) < 0.0008 && std::fabs(a.v) < 0.01) { a.x = a.target; a.v = 0; continue; }
-        a.v += (kStiffness * (a.target - a.x) - kDamping * a.v) * dt;
-        a.x += a.v * dt;
+        for (int i = 0; i < steps; ++i) {
+            a.v += (kStiffness * (a.target - a.x) - kDamping * a.v) * step;
+            a.x += a.v * step;
+        }
         moving = true;
     }
     g_springsMoving = moving;
