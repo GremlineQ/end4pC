@@ -1419,7 +1419,8 @@ bool activateFcitxTray() {
     return true;
 }
 
-constexpr double kPowerGap = 6, kPowerButtonWidth = kLockControlSize, kBatteryWidth = 70;
+// Reserve room for the icon and 100% so the power button stays put as the charge changes.
+constexpr double kPowerGap = 6, kPowerButtonWidth = kLockControlSize, kBatteryWidth = 80;
 constexpr double kPowerStripHeight = kLockControlSize, kPowerMenuWidth = 148, kPowerMenuRow = 34, kPowerMenuPad = 4;
 
 struct LockPowerLayout {
