@@ -226,6 +226,11 @@ endif
 # View3r: the document viewer (src/pdf/). poppler reads and draws the pages in a thread of its own; where the pages go (zoom, turn, fit) is tested alone.
 poppler_glib = dependency('poppler-glib', required: false)
 if 'view3r' in apps and poppler_glib.found()
+  gesture_xml = '/usr/share/wayland-protocols/unstable/pointer-gestures/pointer-gestures-unstable-v1.xml'
+  gesture_header = custom_target('pointer-gestures-header', input: gesture_xml,
+    output: 'pointer-gestures-unstable-v1-client-protocol.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  gesture_code = custom_target('pointer-gestures-code', input: gesture_xml,
+    output: 'pointer-gestures-unstable-v1-protocol.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
   poppler_core = dependency('poppler', required: false)
   view3r_deps = [wayland_client, pangocairo, pangoft2, fontconfig, gdkpixbuf, rsvg, xkb, threads, poppler_glib]
   view3r_args = []
@@ -234,7 +239,7 @@ if 'view3r' in apps and poppler_glib.found()
     view3r_deps += [poppler_core]
     view3r_args += ['-DVIEW3R_HAVE_FORM_APPEARANCES']
   endif
-  executable('end4pC-view3r', 'src/pdf/view3r.cpp', generated,
+  executable('end4pC-view3r', 'src/pdf/view3r.cpp', generated, gesture_header, gesture_code,
     dependencies: view3r_deps,
     cpp_args: view3r_args,
     install: false)

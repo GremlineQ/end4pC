@@ -45,12 +45,14 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../hidpi.h"
 #include "../i18n.h"
 #include "../shellfont.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "model.h"
 #include "xdg-shell-client-protocol.h"
 
@@ -134,6 +136,8 @@ struct App {
     wl_shm* shm = nullptr;
     wl_seat* seat = nullptr;
     wl_pointer* pointer = nullptr;
+    zwp_pointer_gestures_v1* gestures = nullptr;
+    zwp_pointer_gesture_pinch_v1* pinchGesture = nullptr;
     wl_keyboard* keyboard = nullptr;
     xdg_wm_base* wm = nullptr;
     wp_viewporter* viewporter = nullptr;
@@ -205,6 +209,13 @@ struct App {
     double scrollY = 0, scrollTarget = 0, panX = 0;
     Clock::time_point scrollAt{}, lastStep = Clock::now();
     Rect area;                         // where the pages are drawn
+    struct {
+        bool active = false;
+        Fit fit = Fit::Width;
+        double zoom = 1, scrollY = 0, scrollTarget = 0, panX = 0;
+        Spot anchor;
+        pv::Pt centre;
+    } pinch;
     bool panning = false;
     double panFromX = 0, panFromY = 0, panStartX = 0, panStartY = 0;
     bool dragScroll = false;
