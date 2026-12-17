@@ -751,8 +751,17 @@ void onKbLeave(void* d, wl_keyboard*, uint32_t, wl_surface*) {
         if (hadFocus && w->open() && w->typing && w->typing(*w) && w->blur) w->blur(*app, *w);
     }
 }
-void onKbKey(void* d, wl_keyboard*, uint32_t, uint32_t, uint32_t key, uint32_t state) {
+// Most of the handlers compare the evdev code of the Esc key. The layout can put Escape on another key (caps:escape) and something else on this one
+// (caps:swapescape), so the code the handlers get is KEY_ESC for whichever key makes the Escape keysym, and never for a key that does not.
+uint32_t escapeAwareKey(const App& app, uint32_t key) {
+    if (!app.xkbState) return key;
+    if (xkb_state_key_get_one_sym(app.xkbState, key + 8) == XKB_KEY_Escape) return KEY_ESC;
+    return key == KEY_ESC ? KEY_UNKNOWN : key;
+}
+
+void onKbKey(void* d, wl_keyboard*, uint32_t, uint32_t, uint32_t rawKey, uint32_t state) {
     auto* app = static_cast<App*>(d);
+    const uint32_t key = escapeAwareKey(*app, rawKey);
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {
         if (key == app->repeatKey) app->repeatKey = 0;
         return;
