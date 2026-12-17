@@ -1431,16 +1431,17 @@ bool activateFcitxTray() {
 
 // Bottom-right corner, on the password row: the status icons, then the round power button; the button opens the power chips in place of the icons.
 constexpr double kPowerGap = 6, kPowerFab = kPasswordHeight, kPowerFabGlyph = 24;
-constexpr double kStatusPad = 18, kStatusGap = 14, kStatusGlyph = 22, kStatusValueGlyph = 20, kStatusValueGap = 4, kStatusValueWidth = 38;
+constexpr double kStatusPad = 13, kStatusGap = 10, kStatusGlyph = 20, kStatusValueGap = 4;
 constexpr double kPowerChipHeight = 42, kPowerChipPad = 16, kPowerChipGlyphGap = 7, kVolumeStep = 5, kScrollPerStep = 15;
 constexpr int kPowerChipGlyph = 20;
-constexpr double kStatusValueItem = kStatusValueGlyph + kStatusValueGap + kStatusValueWidth;
+constexpr double kStatusValueLead = kStatusGlyph + kStatusValueGap;
+double g_statusVolumeWidth = kStatusValueLead, g_statusBatteryWidth = kStatusValueLead;
 constexpr double kPowerMoveSeconds = 0.18;
 constexpr const char* kPowerShapeRest = "Cookie9Sided";  // the shape of the play button of the player, and the one it settles into
 constexpr const char* kPowerShapeOpen = "Circle";
 
 struct LockPowerLayout {
-    double fabX, fabY, statusX, statusW, volumeX, chipsX, chipsY;
+    double fabX, fabY, statusX, statusW, volumeX, chipsX, rowY;
 };
 
 struct LockPowerChip {
@@ -1451,8 +1452,8 @@ std::array<LockPowerChip, std::size(kPowerButtons)> g_powerChips{};
 
 LockPowerLayout lockPowerLayout(int width, int height) {
     const double fabX = width - kLockMargin - kPowerFab, fabY = height - kLockMargin - kPowerFab;
-    const double statusW = !g.statusIcons ? 0 : 2 * kStatusPad + kStatusGlyph + kStatusGap + kStatusValueItem +
-        (g.battery.present ? kStatusGap + kStatusValueItem : 0);
+    const double statusW = !g.statusIcons ? 0 : 2 * kStatusPad + kStatusGlyph + kStatusGap + g_statusVolumeWidth +
+        (g.battery.present ? kStatusGap + g_statusBatteryWidth : 0);
     const double statusX = fabX - kPowerGap - statusW;
     const double chipsW = g_powerChips.back().x + g_powerChips.back().w;
     return {fabX, fabY, statusX, statusW, statusX + kStatusPad + kStatusGlyph + kStatusGap,
@@ -1502,12 +1503,12 @@ void paintLockStatus(cairo_t* cr, const LockPowerLayout& layout, const Color& wh
         icon(cr, name, snap(x), snap(cy - size / 2.0), size, ink, false, true);
     };
     const auto drawValue = [&](const char* glyph, double x, const std::string& label, const Color& ink) {
-        drawGlyph(glyph, x, static_cast<int>(kStatusValueGlyph), ink);
         const auto size = text(cr, label, 0, 0, 14, false, ink, 1, false);
-        text(cr, label, x + kStatusValueGlyph + kStatusValueGap, cy - size.h / 2.0, 14, false, ink);
+        drawGlyph(glyph, x, static_cast<int>(kStatusGlyph), ink);
+        text(cr, label, x + kStatusValueLead, cy - size.h / 2.0, 14, false, ink);
     };
     cairo_push_group(cr);
-    rrect(cr, layout.statusX, layout.fabY, layout.statusW, kPowerFab, kPowerFab / 2);
+    rrect(cr, layout.statusX, layout.rowY, layout.statusW, kPowerChipHeight, kPowerChipHeight / 2);
     src(cr, white, 0.14);
     cairo_fill(cr);
     double x = layout.statusX + kStatusPad;
@@ -1515,7 +1516,7 @@ void paintLockStatus(cairo_t* cr, const LockPowerLayout& layout, const Color& wh
     x += kStatusGlyph + kStatusGap;
     drawValue(lockVolumeIcon(), x, g.volume < 0 ? "--" : std::to_string(g.volume) + "%", white);
     if (g.battery.present) {
-        x += kStatusValueItem + kStatusGap;
+        x += g_statusVolumeWidth + kStatusGap;
         const Color ink = !g.battery.plugged && g.battery.percent <= g.batteryLow ? Color{1, 0.6, 0.6} : white;
         const char* batteryIcon = g.battery.charging ? "battery-charge" :
             g.battery.percent <= g.batteryLow ? "battery-low" :
@@ -1527,6 +1528,14 @@ void paintLockStatus(cairo_t* cr, const LockPowerLayout& layout, const Color& wh
 }
 
 void paintLockPower(cairo_t* cr, int width, int height, const Color& white) {
+    if (g.statusIcons) {
+        const std::string volume = g.volume < 0 ? "--" : std::to_string(g.volume) + "%";
+        g_statusVolumeWidth = kStatusValueLead + text(cr, volume, 0, 0, 14, false, white, 1, false).w;
+        if (g.battery.present) {
+            const std::string battery = std::to_string(g.battery.percent) + "%";
+            g_statusBatteryWidth = kStatusValueLead + text(cr, battery, 0, 0, 14, false, white, 1, false).w;
+        }
+    }
     if (g_powerChips.front().w == 0) {
         double x = 0;
         for (size_t i = 0; i < g_powerChips.size(); ++i) {
@@ -1559,7 +1568,7 @@ void paintLockPowerMenu(cairo_t* cr, const LockPowerLayout& layout, const Color&
     for (size_t i = 0; i < std::size(kPowerButtons); ++i) {
         const auto& button = kPowerButtons[i];
         const auto& chip = g_powerChips[i];
-        const double x = layout.chipsX + chip.x, y = layout.chipsY;
+        const double x = layout.chipsX + chip.x, y = layout.rowY;
         const double scale = lockChipScale(reveal);
         cairo_save(cr);
         cairo_translate(cr, (x + chip.w / 2) * (1 - scale), (y + kPowerChipHeight / 2) * (1 - scale));
@@ -2235,8 +2244,8 @@ LockPower lockPowerHit() {
     if (dx * dx + dy * dy <= radius * radius) return LockPower::Menu;
     const double reveal = lockReveal();
     const double inset = (1 - lockChipScale(reveal)) / 2;
-    if (g.powerMenuOpen && reveal > 0 && g_ptrY >= layout.chipsY + kPowerChipHeight * inset &&
-        g_ptrY < layout.chipsY + kPowerChipHeight * (1 - inset)) {
+    if (g.powerMenuOpen && reveal > 0 && g_ptrY >= layout.rowY + kPowerChipHeight * inset &&
+        g_ptrY < layout.rowY + kPowerChipHeight * (1 - inset)) {
         for (size_t i = 0; i < std::size(kPowerButtons); ++i) {
             const auto& chip = g_powerChips[i];
             const double x = layout.chipsX + chip.x;
@@ -2251,8 +2260,8 @@ bool lockVolumeHit() {
     const Output* output = lockOutputUnderPointer();
     if (!output || !g.statusIcons || g.powerMenuOpen) return false;
     const auto layout = lockPowerLayout(output->w, output->h);
-    return g_ptrX >= layout.volumeX && g_ptrX < layout.volumeX + kStatusValueItem &&
-           g_ptrY >= layout.fabY && g_ptrY < layout.fabY + kPowerFab;
+    return g_ptrX >= layout.volumeX && g_ptrX < layout.volumeX + g_statusVolumeWidth &&
+           g_ptrY >= layout.rowY && g_ptrY < layout.rowY + kPowerChipHeight;
 }
 const std::vector<PlayerHit>* playerHitsHere() {
     if (!g_playerOn) return nullptr;
