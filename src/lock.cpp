@@ -43,6 +43,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -153,11 +154,11 @@ Color color(const std::string& n) {
 
 std::string g_keyboardIconStyle = "broken";
 
-cairo_surface_t* iconMask(const std::string& name, int size, bool solid = false) {
+cairo_surface_t* iconMask(const std::string& name, int size, bool solid = false, bool themed = false) {
     static std::map<std::string, cairo_surface_t*> cache;
-    const std::string key = name + "/" + std::to_string(size) + (solid ? "s" : "");
+    const std::string key = name + "/" + std::to_string(size) + (solid ? "s" : "") + (themed ? "t" : "");
     if (auto it = cache.find(key); it != cache.end()) return it->second;
-    const bool keyboard = name == "keyboard" && !solid;
+    const bool keyboard = (name == "keyboard" || themed) && !solid;  // (these follow the icon style chosen in the settings)
     cairo_surface_t* mask = keyboard ? matsym::makeMask(name, false, size) : nullptr;
     // (two arrays that last: the lists written inside the `for` were gone before its first turn, unless the compiler follows C++23 there)
     static const char* const kSolidFirst[] = {"bold", "outline", "broken"};
@@ -189,9 +190,9 @@ void maskIconBox(cairo_t* cr, cairo_surface_t* m, double x, double y, int size, 
     cairo_mask_surface(cr, m, 0, 0);
     cairo_restore(cr);
 }
-void icon(cairo_t* cr, const std::string& name, double x, double y, int size, const Color& c, bool solid = false) {
+void icon(cairo_t* cr, const std::string& name, double x, double y, int size, const Color& c, bool solid = false, bool themed = false) {
     const int px = hidpi::bufferExtent(size, hidpi::scaleOf(cr));
-    if (cairo_surface_t* m = iconMask(name, px, solid)) {
+    if (cairo_surface_t* m = iconMask(name, px, solid, themed)) {
         src(cr, c);
         maskIconBox(cr, m, x, y, size, px);
     }
@@ -722,8 +723,15 @@ struct App {
     enum { Idle, Checking, Wrong, PowerFailed } status = Idle;
     SystemBattery battery;
     int batteryLow = 20;
+    int volume = -1;  // the default output's volume in percent, -1 when it cannot be read
+    bool muted = false;
+    enum Net { NetNone, NetWifi, NetWired } net = NetNone;
     LockPower powerTarget = LockPower::None, powerHover = LockPower::None;
     bool powerRunning = false, powerMenuOpen = false;
+    bool statusIcons = true;  // cfg lockStatusIcons: the network, volume and battery beside the power button
+    // The power button and its chips: they move from where they were to where they go (menuFrom, menuTo are 0 closed, 1 open).
+    double menuFrom = 0, menuTo = 0;
+    std::chrono::steady_clock::time_point menuMoved = std::chrono::steady_clock::now() - std::chrono::hours(1);
     std::atomic<bool> fingerprint{false};  // a reader with an enrolled finger was found: the finger unlocks too
     std::chrono::steady_clock::time_point lockedAt;
     LockAnim animMode = LockAnim::None;
@@ -1419,83 +1427,142 @@ bool activateFcitxTray() {
     return true;
 }
 
-// Reserve room for the icon and 100% so the power button stays put as the charge changes.
-constexpr double kPowerGap = 6, kPowerButtonWidth = kLockControlSize, kBatteryWidth = 80;
-constexpr double kPowerStripHeight = kLockControlSize, kPowerMenuWidth = 148, kPowerMenuRow = 34, kPowerMenuPad = 4;
+// Bottom-right corner, on the password row: the status icons, then the round power button; the button opens the power chips in place of the icons.
+constexpr double kPowerGap = 6, kPowerFab = kPasswordHeight, kPowerFabGlyph = 24;
+constexpr double kStatusPad = 18, kStatusGap = 14, kStatusGlyph = 22, kStatusValueGlyph = 20, kStatusValueGap = 4, kStatusValueWidth = 38;
+constexpr double kPowerChipWidth = 148, kPowerChipHeight = kPasswordHeight, kPowerChipPad = 14, kVolumeStep = 5, kScrollPerStep = 15;
+constexpr double kStatusValueItem = kStatusValueGlyph + kStatusValueGap + kStatusValueWidth;
+constexpr double kPowerMoveSeconds = shapes::kMorphSeconds;
+constexpr const char* kPowerShapeRest = "Cookie9Sided";  // the shape of the play button of the player, and the one it settles into
+constexpr const char* kPowerShapeOpen = "Circle";
 
 struct LockPowerLayout {
-    double batteryX, buttonX, buttonY, menuX, menuY;
+    double fabX, fabY, statusX, statusW, volumeX, chipsX, chipsW;
 };
 
-LockPowerLayout lockPowerLayout(int width, int height, bool imeVisible) {
-    const double batterySpace = g.battery.present ? kBatteryWidth + kPowerGap : 0;
-    const double stripWidth = kPowerButtonWidth + batterySpace;
-    const double nextToPassword = kImeLeft + (imeVisible ? kLockControlSize + kPowerGap : 0);
-    const bool atTop = nextToPassword + stripWidth + kPowerGap + kPowerMenuWidth + 16 > width;
-    const double x = atTop ? std::max(0.0, width - stripWidth - 16) : nextToPassword;
-    const double y = (atTop ? 16 : height - kLockMargin - kPasswordHeight) + kLockControlInset;
-    const double buttonX = x + batterySpace;
-    const double menuX = atTop ? std::max(0.0, buttonX + kPowerButtonWidth - kPowerMenuWidth) :
-        buttonX + kPowerButtonWidth + kPowerGap;
-    const double menuH = std::size(kPowerButtons) * kPowerMenuRow + 2 * kPowerMenuPad;
-    const double menuY = atTop ? y + kPowerStripHeight + kPowerGap : std::max(0.0, y + kPowerStripHeight - menuH);
-    return {x, buttonX, y, menuX, menuY};
+LockPowerLayout lockPowerLayout(int width, int height) {
+    const double fabX = width - kLockMargin - kPowerFab, fabY = height - kLockMargin - kPowerFab;
+    const double statusW = !g.statusIcons ? 0 : 2 * kStatusPad + kStatusGlyph + kStatusGap + kStatusValueItem +
+        (g.battery.present ? kStatusGap + kStatusValueItem : 0);
+    const double statusX = fabX - kPowerGap - statusW;
+    const double chipsW = std::size(kPowerButtons) * kPowerChipWidth + (std::size(kPowerButtons) - 1) * kPowerGap;
+    return {fabX, fabY, statusX, statusW, statusX + kStatusPad + kStatusGlyph + kStatusGap, fabX - kPowerGap - chipsW, chipsW};
 }
 
-void paintLockPower(cairo_t* cr, int width, int height, bool imeVisible, const Color& white) {
-    const auto layout = lockPowerLayout(width, height, imeVisible);
-    const double y = layout.buttonY, cy = y + kPowerStripHeight / 2;
-    constexpr int batteryGlyphSize = 20, powerGlyphSize = kLockControlIconSize;
+// How far the power button and its chips have moved toward the state they are going to: progress is 0..1, the pair is the value now.
+double lockMoveProgress(std::chrono::steady_clock::time_point now) {
+    return std::clamp(std::chrono::duration<double>(now - g.menuMoved).count() / kPowerMoveSeconds, 0.0, 1.0);
+}
+bool lockPowerMoving() { return lockMoveProgress(std::chrono::steady_clock::now()) < 1; }
+double lockEaseOut(double t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
+// The chips' reveal, 0 closed to 1 open.
+double lockReveal() {
+    const double p = lockMoveProgress(std::chrono::steady_clock::now());
+    return g.menuFrom + (g.menuTo - g.menuFrom) * lockEaseOut(p);
+}
+// The shape of the button, 0 the rest shape to 1 the open one: the spring of the player's cover, so it can go a little past.
+double lockShapeBlend() {
+    const double p = lockMoveProgress(std::chrono::steady_clock::now());
+    return g.menuFrom + (g.menuTo - g.menuFrom) * shapes::morphEase(p);
+}
+
+void setPowerMenu(bool open) {
+    if (g.powerMenuOpen == open) return;
+    g.menuFrom = lockReveal();
+    g.menuTo = open ? 1 : 0;
+    g.menuMoved = std::chrono::steady_clock::now();
+    g.powerMenuOpen = open;
+}
+
+double lockChipX(const LockPowerLayout& layout, size_t index, double reveal) {
+    return layout.chipsX + index * (kPowerChipWidth + kPowerGap) + (1 - reveal) * layout.chipsW;
+}
+
+const char* lockNetIcon() {
+    return g.net == App::NetNone ? "wi-fi-router-round" : g.net == App::NetWifi ? "wi-fi-router-minimalistic" : "server-path";
+}
+
+const char* lockVolumeIcon() {
+    return g.muted || g.volume == 0 ? "volume-cross" : g.volume < 50 ? "volume-small" : "volume-loud";
+}
+
+void paintLockStatus(cairo_t* cr, const LockPowerLayout& layout, const Color& white, double alpha) {
+    const double cy = layout.fabY + kPowerFab / 2;
     const double scale = hidpi::scaleOf(cr);
-    const auto drawGlyph = [&](const char* name, double x, double centerY, int size, const Color& ink) {
+    const auto drawGlyph = [&](const char* name, double x, int size, const Color& ink) {
         const auto snap = [scale](double position) { return std::round(position * scale) / scale; };
-        icon(cr, name, snap(x), snap(centerY - size / 2.0), size, ink, true);
+        icon(cr, name, snap(x), snap(cy - size / 2.0), size, ink, false, true);
     };
+    const auto drawValue = [&](const char* glyph, double x, const std::string& label, const Color& ink) {
+        drawGlyph(glyph, x, static_cast<int>(kStatusValueGlyph), ink);
+        const auto size = text(cr, label, 0, 0, 14, false, ink, 1, false);
+        text(cr, label, x + kStatusValueGlyph + kStatusValueGap, cy - size.h / 2.0, 14, false, ink);
+    };
+    cairo_push_group(cr);
+    rrect(cr, layout.statusX, layout.fabY, layout.statusW, kPowerFab, kPowerFab / 2);
+    src(cr, white, 0.14);
+    cairo_fill(cr);
+    double x = layout.statusX + kStatusPad;
+    drawGlyph(lockNetIcon(), x, static_cast<int>(kStatusGlyph), white);
+    x += kStatusGlyph + kStatusGap;
+    drawValue(lockVolumeIcon(), x, g.volume < 0 ? "--" : std::to_string(g.volume) + "%", white);
     if (g.battery.present) {
+        x += kStatusValueItem + kStatusGap;
         const Color ink = !g.battery.plugged && g.battery.percent <= g.batteryLow ? Color{1, 0.6, 0.6} : white;
         const char* batteryIcon = g.battery.charging ? "battery-charge" :
             g.battery.percent <= g.batteryLow ? "battery-low" :
             g.battery.percent < 75 ? "battery-half" : "battery-full";
-        rrect(cr, layout.batteryX, y, kBatteryWidth, kPowerStripHeight, kPowerStripHeight / 2);
-        src(cr, white, 0.14);
-        cairo_fill(cr);
-        const std::string label = std::to_string(g.battery.percent) + "%";
-        const auto size = text(cr, label, 0, 0, 14, false, ink, 1, false);
-        constexpr double gap = 4;
-        const double left = layout.batteryX + (kBatteryWidth - batteryGlyphSize - gap - size.w) / 2;
-        drawGlyph(batteryIcon, left, cy, batteryGlyphSize, ink);
-        text(cr, label, left + batteryGlyphSize + gap, cy - size.h / 2.0, 14, false, ink);
+        drawValue(batteryIcon, x, std::to_string(g.battery.percent) + "%", ink);
     }
-    rrect(cr, layout.buttonX, y, kPowerButtonWidth, kPowerStripHeight, kPowerStripHeight / 2);
-    src(cr, white, g.powerMenuOpen || g.powerTarget != LockPower::None ? 0.30 :
-        g.powerHover == LockPower::Menu ? 0.23 : 0.14);
+    cairo_pop_group_to_source(cr);
+    cairo_paint_with_alpha(cr, alpha);
+}
+
+void paintLockPower(cairo_t* cr, int width, int height, const Color& white) {
+    const auto layout = lockPowerLayout(width, height);
+    const double reveal = lockReveal();
+    if (g.statusIcons && reveal < 1) paintLockStatus(cr, layout, white, 1 - std::clamp(reveal, 0.0, 1.0));
+    const double cx = layout.fabX + kPowerFab / 2, cy = layout.fabY + kPowerFab / 2;
+    const bool hover = g.powerHover == LockPower::Menu;
+    const Color primary = color("primary"), onPrimary = color("on_primary");
+    src(cr, hover ? Color{primary.r + (onPrimary.r - primary.r) * 0.12, primary.g + (onPrimary.g - primary.g) * 0.12,
+                          primary.b + (onPrimary.b - primary.b) * 0.12} : primary);
+    shapes::morphPath(cr, shapes::table(assetsDir()), kPowerShapeRest, kPowerShapeOpen, lockShapeBlend(), layout.fabX, layout.fabY, kPowerFab);
     cairo_fill(cr);
-    drawGlyph("power", layout.buttonX + (kPowerButtonWidth - powerGlyphSize) / 2, cy, powerGlyphSize, white);
+    const double scale = hidpi::scaleOf(cr);
+    const auto snap = [scale](double position) { return std::round(position * scale) / scale; };
+    icon(cr, "power", snap(cx - kPowerFabGlyph / 2), snap(cy - kPowerFabGlyph / 2), static_cast<int>(kPowerFabGlyph), onPrimary, false, true);
 }
 
 void paintLockPowerMenu(cairo_t* cr, const LockPowerLayout& layout, const Color& white) {
-    if (!g.powerMenuOpen) return;
-    const double menuH = std::size(kPowerButtons) * kPowerMenuRow + 2 * kPowerMenuPad;
-    rrect(cr, layout.menuX, layout.menuY, kPowerMenuWidth, menuH, 14);
-    src(cr, Color{0.10, 0.10, 0.10}, 0.97);
-    cairo_fill(cr);
+    const double reveal = std::clamp(lockReveal(), 0.0, 1.0);
+    if (reveal <= 0) return;
+    cairo_save(cr);  // the chips come out from behind the button: nothing shows to its right
+    cairo_rectangle(cr, layout.fabX - kPowerGap - layout.chipsW * reveal, layout.fabY - 2, layout.chipsW * reveal + 2, kPowerChipHeight + 4);
+    cairo_clip(cr);
+    cairo_push_group(cr);
     for (size_t i = 0; i < std::size(kPowerButtons); ++i) {
         const auto& button = kPowerButtons[i];
-        const double rowY = layout.menuY + kPowerMenuPad + i * kPowerMenuRow;
-        if (g.powerHover == button.action || g.powerTarget == button.action) {
-            rrect(cr, layout.menuX + kPowerMenuPad, rowY, kPowerMenuWidth - 2 * kPowerMenuPad, kPowerMenuRow, 8);
-            src(cr, white, 0.14);
-            cairo_fill(cr);
-        }
+        const double x = lockChipX(layout, i, reveal);
+        rrect(cr, x, layout.fabY, kPowerChipWidth, kPowerChipHeight, kPowerChipHeight / 2);
+        src(cr, Color{0.10, 0.10, 0.10}, 0.97);
+        cairo_fill_preserve(cr);
+        src(cr, white, g.powerTarget == button.action ? 0.30 : g.powerHover == button.action ? 0.23 : 0.14);
+        cairo_fill(cr);
         const std::string label = i18n::tr(button.label);
         const auto size = text(cr, label, 0, 0, 14, false, white, 1, false);
-        icon(cr, button.icon, layout.menuX + 12, rowY + 7, 20, white, true);
+        constexpr double glyph = 20, glyphGap = 8;
+        icon(cr, button.icon, x + kPowerChipPad, layout.fabY + (kPowerChipHeight - glyph) / 2, static_cast<int>(glyph), white, false, true);
+        const double textX = x + kPowerChipPad + glyph + glyphGap;
         cairo_save(cr);
-        cairo_rectangle(cr, layout.menuX + 42, rowY, kPowerMenuWidth - 50, kPowerMenuRow);
+        cairo_rectangle(cr, textX, layout.fabY, x + kPowerChipWidth - kPowerChipPad - textX, kPowerChipHeight);
         cairo_clip(cr);
-        text(cr, label, layout.menuX + 42, rowY + (kPowerMenuRow - size.h) / 2, 14, false, white);
+        text(cr, label, textX, layout.fabY + (kPowerChipHeight - size.h) / 2, 14, false, white);
         cairo_restore(cr);
     }
+    cairo_pop_group_to_source(cr);
+    cairo_paint_with_alpha(cr, reveal);
+    cairo_restore(cr);
 }
 
 // The full lock screen adds the clock, weather, avatar, player and password box.
@@ -1566,7 +1633,7 @@ void paintFrame(cairo_t* cr, int W, int H, const std::string& connector = {}) {
             cairo_restore(cr);
         } else icon(cr, "keyboard", ix, iy, size, white);
     }
-    paintLockPower(cr, W, H, imeVisible, white);
+    paintLockPower(cr, W, H, white);
 
     if (g.xkbState && xkb_state_mod_name_is_active(g.xkbState, XKB_MOD_NAME_CAPS, XKB_STATE_MODS_EFFECTIVE) > 0)
         text(cr, i18n::tr("Caps Lock"), M + 4, y + 63, 14, false, white, 0.82);
@@ -1669,7 +1736,7 @@ void paintFrame(cairo_t* cr, int W, int H, const std::string& connector = {}) {
         text(cr, shownName, tx, top, 26, true, white);
         text(cr, up, tx + 1, top + nameS.h - 2, 16, false, white, 0.75);
     }
-    paintLockPowerMenu(cr, lockPowerLayout(W, H, imeVisible), white);
+    paintLockPowerMenu(cr, lockPowerLayout(W, H), white);
 }
 
 // ---- how the lock screen comes in and goes out (cfg lockAnimation) ----------------------------------------------------------------
@@ -1999,6 +2066,51 @@ void fingerprintLoop(std::string user) {
     }
 }
 
+// ---- the status icons beside the power button: network and volume (the battery is read in power_supply.h) ---------------------------
+constexpr const char* kVolumeTarget = "@DEFAULT_AUDIO_SINK@";
+
+App::Net readLockNetwork() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    App::Net found = App::NetNone;
+    for (const auto& entry : fs::directory_iterator("/sys/class/net", ec)) {
+        if (!fs::exists(entry.path() / "device", ec)) continue;  // only real adapters: not lo, docker, tunnels
+        std::ifstream in(entry.path() / "operstate");
+        std::string state;
+        std::getline(in, state);
+        if (state != "up") continue;
+        if (fs::exists(entry.path() / "wireless", ec)) return App::NetWifi;
+        found = App::NetWired;
+    }
+    return found;
+}
+
+void readLockVolume() {
+    const std::string command = std::string("timeout 1 wpctl get-volume ") + kVolumeTarget + " 2>/dev/null";
+    FILE* pipe = popen(command.c_str(), "r");
+    if (!pipe) return;
+    char line[128] = {};
+    const bool got = std::fgets(line, sizeof line, pipe) != nullptr;
+    pclose(pipe);
+    double fraction = 0;
+    if (!got || std::sscanf(line, "Volume: %lf", &fraction) != 1) { g.volume = -1; return; }
+    g.volume = std::clamp(static_cast<int>(std::lround(fraction * 100)), 0, 100);
+    g.muted = std::strstr(line, "[MUTED]") != nullptr;
+}
+
+void changeLockVolume(int steps) {
+    if (g.volume < 0) return;
+    const int target = std::clamp(g.volume + steps * static_cast<int>(kVolumeStep), 0, 100);
+    const bool unmute = steps > 0 && g.muted;
+    g.volume = target;
+    if (unmute) g.muted = false;
+    std::thread([target, unmute] {
+        std::string command = std::string("wpctl set-volume ") + kVolumeTarget + " " + std::to_string(target) + "%";
+        if (unmute) command += std::string(" && wpctl set-mute ") + kVolumeTarget + " 0";
+        (void)!std::system(command.c_str());
+    }).detach();
+}
+
 void runLockPower(LockPower action) {
     g.powerRunning = true;
     g.status = App::Idle;
@@ -2039,7 +2151,7 @@ void clearLockPassword() {
 
 void submit() {
     if (g.password.empty() || g.status == App::Checking || g.powerRunning) return;
-    g.powerMenuOpen = false;
+    setPowerMenu(false);
     g.status = App::Checking;
     std::string pw = g.password;
     const std::string user = g_profile.user;
@@ -2058,7 +2170,7 @@ void onKey(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t key, uint32_t state
     const uint32_t code = key + 8;
     const xkb_keysym_t sym = xkb_state_key_get_one_sym(g.xkbState, code);
     if (sym == XKB_KEY_Escape && g.powerMenuOpen) {
-        g.powerMenuOpen = false;
+        setPowerMenu(false);
         g.powerHover = LockPower::None;
         drawAll();
         return;
@@ -2091,25 +2203,32 @@ double g_ptrX = 0, g_ptrY = 0;
 uint32_t g_ptrEnterSerial = 0, g_ptrShape = 0;
 LockPower g_pressedPower = LockPower::None;
 
+const Output* lockOutputUnderPointer() {
+    if (!g.locked || g.animPhase != App::AnimIdle) return nullptr;
+    for (const auto& output : g.outputs)
+        if (output->configured && output->fullLockScreen && output->surface == g_ptrSurface) return output.get();
+    return nullptr;
+}
+
 LockPower lockPowerHit() {
-    if (!g.locked || g.animPhase != App::AnimIdle) return LockPower::None;
-    for (const auto& output : g.outputs) {
-        if (!output->configured || !output->fullLockScreen || output->surface != g_ptrSurface) continue;
-        bool imeVisible;
-        {
-            std::lock_guard<std::mutex> lock(g_imeMutex);
-            imeVisible = !g_imeItem.service.empty();
-        }
-        const auto layout = lockPowerLayout(output->w, output->h, imeVisible);
-        if (g_ptrX >= layout.buttonX && g_ptrX < layout.buttonX + kPowerButtonWidth &&
-            g_ptrY >= layout.buttonY && g_ptrY < layout.buttonY + kPowerStripHeight) return LockPower::Menu;
-        if (g.powerMenuOpen && g_ptrX >= layout.menuX && g_ptrX < layout.menuX + kPowerMenuWidth) {
-            const double offset = g_ptrY - layout.menuY - kPowerMenuPad;
-            if (offset >= 0 && offset < std::size(kPowerButtons) * kPowerMenuRow)
-                return kPowerButtons[static_cast<size_t>(offset / kPowerMenuRow)].action;
-        }
-    }
+    const Output* output = lockOutputUnderPointer();
+    if (!output) return LockPower::None;
+    const auto layout = lockPowerLayout(output->w, output->h);
+    const double radius = kPowerFab / 2, dx = g_ptrX - (layout.fabX + radius), dy = g_ptrY - (layout.fabY + radius);
+    if (dx * dx + dy * dy <= radius * radius) return LockPower::Menu;
+    const double reveal = lockReveal();
+    if (g.powerMenuOpen && g_ptrY >= layout.fabY && g_ptrY < layout.fabY + kPowerChipHeight && g_ptrX >= layout.fabX - kPowerGap - layout.chipsW * reveal)
+        for (size_t i = 0; i < std::size(kPowerButtons); ++i)
+            if (g_ptrX >= lockChipX(layout, i, reveal) && g_ptrX < lockChipX(layout, i, reveal) + kPowerChipWidth) return kPowerButtons[i].action;
     return LockPower::None;
+}
+
+bool lockVolumeHit() {
+    const Output* output = lockOutputUnderPointer();
+    if (!output || !g.statusIcons || g.powerMenuOpen) return false;
+    const auto layout = lockPowerLayout(output->w, output->h);
+    return g_ptrX >= layout.volumeX && g_ptrX < layout.volumeX + kStatusValueItem &&
+           g_ptrY >= layout.fabY && g_ptrY < layout.fabY + kPowerFab;
 }
 const std::vector<PlayerHit>* playerHitsHere() {
     if (!g_playerOn) return nullptr;
@@ -2187,9 +2306,9 @@ void onPtrButton(void*, wl_pointer*, uint32_t, uint32_t, uint32_t button, uint32
         const LockPower pressed = std::exchange(g_pressedPower, LockPower::None);
         if (!g.locked || g.status == App::Checking || g.powerRunning || hit == LockPower::None || hit != pressed) return;
         if (hit == LockPower::Menu) {
-            g.powerMenuOpen = !g.powerMenuOpen;
+            setPowerMenu(!g.powerMenuOpen);
         } else {
-            g.powerMenuOpen = false;
+            setPowerMenu(false);
             g.powerHover = LockPower::None;
             clearLockPassword();
             g.status = App::Idle;
@@ -2205,7 +2324,7 @@ void onPtrButton(void*, wl_pointer*, uint32_t, uint32_t, uint32_t button, uint32
         return;
     }
     if (g.powerMenuOpen) {
-        g.powerMenuOpen = false;
+        setPowerMenu(false);
         g.powerHover = LockPower::None;
         updateLockCursor(LockPower::None, playerHitAt(g_ptrX, g_ptrY));
         drawAll();
@@ -2223,7 +2342,17 @@ void onPtrButton(void*, wl_pointer*, uint32_t, uint32_t, uint32_t button, uint32
     drawAll();
 }
 // (libwayland aborts the program when an event arrives that has no function: every one of them needs one, the scroll ones do nothing)
-void onPtrAxis(void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {}
+void onPtrAxis(void*, wl_pointer*, uint32_t, uint32_t axis, wl_fixed_t value) {
+    static double scrolled = 0;  // a wheel click is 15, a touchpad sends many small values
+    if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL || g.unlocking || !lockVolumeHit()) return;
+    scrolled += wl_fixed_to_double(value);
+    int steps = 0;
+    for (; scrolled >= kScrollPerStep; scrolled -= kScrollPerStep) --steps;
+    for (; scrolled <= -kScrollPerStep; scrolled += kScrollPerStep) ++steps;
+    if (steps == 0) return;
+    changeLockVolume(steps);
+    drawAll();
+}
 void onPtrFrame(void*, wl_pointer*) {}
 void onPtrAxisSource(void*, wl_pointer*, uint32_t) {}
 void onPtrAxisStop(void*, wl_pointer*, uint32_t, uint32_t) {}
@@ -2641,6 +2770,8 @@ int main(int argc, char** argv) {
     matsym::assetsDir() = assetsDir();
     matsym::enabled() = jsonValue(config, "materialIcons", materialIcons) && materialIcons == "1";
     readClockConfig(config);
+    std::string statusIcons;
+    g.statusIcons = !(jsonValue(config, "lockStatusIcons", statusIcons) && statusIcons == "0");
     std::string batteryLow;
     if (jsonValue(config, "batteryLow", batteryLow))
         g.batteryLow = std::clamp(std::atoi(batteryLow.c_str()), 0, 100);
@@ -2662,6 +2793,8 @@ int main(int argc, char** argv) {
         if (!name.empty()) g.lockScreens.push_back(name);
     if (argc >= 2 && std::strcmp(argv[1], "--warm") == 0) { warmBackgrounds(); joinPixWriters(); return 0; }
     g.battery = readSystemBattery();
+    g.net = readLockNetwork();
+    readLockVolume();
     if (argc >= 3 && std::strcmp(argv[1], "--dump-frames") == 0) { dumpFrames(argv[2]); joinPixWriters(); return 0; }
     if (argc >= 3 && std::strcmp(argv[1], "--dump-player") == 0) { dumpPlayer(argv[2]); joinPixWriters(); return 0; }
 
@@ -2698,12 +2831,13 @@ int main(int argc, char** argv) {
         std::vector<pollfd> fds = {{wl_display_get_fd(g.display), POLLIN, 0}, {g_wake[0], POLLIN, 0}};
         for (const auto& [key, f] : g_feeds) if (f.fd >= 0) fds.push_back({f.fd, POLLIN, 0});
         const bool playerMoving = playerPlaying() || playerSliding();
-        if (poll(fds.data(), fds.size(), g.animPhase != App::AnimIdle ? 30 : playerMoving ? 66 : 1000) < 0 && errno != EINTR) { wl_display_cancel_read(g.display); break; }
+        const bool powerMoving = lockPowerMoving();
+        if (poll(fds.data(), fds.size(), g.animPhase != App::AnimIdle || powerMoving ? 30 : playerMoving ? 66 : 1000) < 0 && errno != EINTR) { wl_display_cancel_read(g.display); break; }
         if (fds[0].revents & POLLIN) wl_display_read_events(g.display);
         else wl_display_cancel_read(g.display);
         wl_display_dispatch_pending(g.display);
 
-        bool redraw = playerMoving && !g.unlocking;  // (the line of the song moves)
+        bool redraw = (playerMoving || powerMoving) && !g.unlocking;  // (the line of the song moves, the power button changes shape)
         if (!g_feeds.empty() && readFeeds()) {
             redraw = true;
             for (auto& o : g.outputs) {
@@ -2718,7 +2852,7 @@ int main(int argc, char** argv) {
                 if (b[i] == 'w') redraw = true;
                 if (b[i] == 'f' || (b[i] == 'a' && g.powerTarget == LockPower::None)) {
                     g.powerTarget = LockPower::None;
-                    g.powerMenuOpen = false;
+                    setPowerMenu(false);
                     startUnlock();
                     break;
                 }
@@ -2750,6 +2884,12 @@ int main(int argc, char** argv) {
                 g.battery = battery;
                 redraw = true;
             }
+            const App::Net net = readLockNetwork();
+            const int volume = g.volume;
+            const bool muted = g.muted;
+            readLockVolume();
+            if (net != g.net || volume != g.volume || muted != g.muted) redraw = true;
+            g.net = net;
         }
         if (redraw && g.lock) drawAll();
 #ifdef LOCK_DEBUG

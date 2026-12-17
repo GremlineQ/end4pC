@@ -320,6 +320,7 @@ struct Config {
     int lockOnStart = 0;
     int unlockKeyring = 1;
     int lockPlayer = 1;  // the lock screen shows what is playing, with its controls
+    int lockStatusIcons = 1;  // the lock screen shows the network, volume and battery beside the power button
     std::string lockScreens;
     int lockVideo = 0;             // the lock screen plays the video wallpaper (end4pC-lock decodes it with ffmpeg)
     int videoPauseFullscreen = 1;  // the video wallpaper stops under a fullscreen window

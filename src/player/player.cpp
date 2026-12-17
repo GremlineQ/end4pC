@@ -37,6 +37,7 @@
 #include "../elastic.h"
 #include "../hidpi.h"
 #include "../i18n.h"
+#include "../shapes.h"
 #include "../shellfont.h"
 #include "engine.h"
 #include "mpris.h"
