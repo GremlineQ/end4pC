@@ -526,6 +526,7 @@ struct Config {
     int dockHug = 0;
     int dockSpacing = 6;
     int dockRounding = 40;
+    int dockFollowsFrame = 0;  // the dock card is painted in the color of the screen frame
     int dockBackground = 1;
     int dockBorder = 0;
     std::string dockPosition = "bottom";

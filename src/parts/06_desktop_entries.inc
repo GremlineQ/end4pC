@@ -727,8 +727,8 @@ struct BarInkScope {
     App& app;
     bool on = false;
     Color savedOn{}, savedVar{}, savedDim{};
-    explicit BarInkScope(App& a) : app(a) {
-        if (!a.cfg.barFollowsFrame) return;
+    BarInkScope(App& a, bool followsFrame) : app(a) {
+        if (!followsFrame) return;
         on = true;
         const Color fc = frameColorOf(a), light = a.color("on_surface"), dark = a.color("surface");
         auto lum = [](const Color& c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; };
@@ -1845,7 +1845,7 @@ void drawPlayerMuteBadge(cairo_t* cr, const App& app, const Rect& r, int diamete
 
 void drawSide(Bar& bar) {
     App& app = *bar.app;
-    BarInkScope inkScope(app);
+    BarInkScope inkScope(app, app.cfg.barFollowsFrame);
     if (!app.avatarTried) loadAvatar(app);
     const int W = kSideBarW + static_cast<int>(bar.extra), H = static_cast<int>(bar.width);
     hidpi::Frame frame;
@@ -2778,7 +2778,7 @@ void draw(Bar& bar) {
     if (!bar.configured || bar.width == 0) return;
     if (sideBar(*bar.app)) { drawSide(bar); return; }
     App& app = *bar.app;
-    BarInkScope inkScope(app);
+    BarInkScope inkScope(app, app.cfg.barFollowsFrame);
     layoutBar(bar);
     if (notchLike(app.cfg.barStyle)) setBarRegion(bar);
 

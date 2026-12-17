@@ -46,7 +46,8 @@ void dockPaintPill(cairo_t* cr, const App& app) {
     const Rect p = app.dock.pill;
     dockPaintShadow(cr, app, p);
     dockPillPath(cr, app, p);
-    setSource(cr, app.color("surface"), app.cfg.barOpacity / 100.0);
+    if (app.cfg.dockFollowsFrame) setSource(cr, frameColorOf(app));
+    else setSource(cr, app.color("surface"), app.cfg.barOpacity / 100.0);
     if (app.cfg.dockBorder > 0) {
         cairo_fill_preserve(cr);
         cairo_set_line_width(cr, app.cfg.dockBorder);
@@ -292,8 +293,11 @@ void dockPaint(App& app, cairo_t* cr) {
     const cairo_matrix_t frame = dockFrame(D);
     cairo_transform(cr, &frame);
     cairo_translate(cr, 0, D.slide * dockSlideDist(D));
-    dockPaintPill(cr, app);
-    dockPaintItems(cr, app);
+    {  // (the ink follows the frame color only on the card and its items, not on the menu and the grid)
+        BarInkScope ink(app, app.cfg.dockFollowsFrame);
+        dockPaintPill(cr, app);
+        dockPaintItems(cr, app);
+    }
     cairo_restore(cr);
     const DockPt slid = dockSlideOffset(D);
     cairo_translate(cr, slid.x, slid.y);

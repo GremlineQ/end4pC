@@ -549,6 +549,7 @@ std::vector<Page> makePages() {
         {Choice, "dockScreen", "Dock on screen", "The screen where the dock is shown.", {}},
         {Toggle, "dockLauncher", "Apps button", "A button at the right end of the dock. A click pops a grid of every app over it.", {}},
         {Toggle, "dockHug", "Hug the screen", "The dock sits on the screen edge with flared corners, as the bar does in the hug style, instead of floating.", {}},
+        {Toggle, "dockFollowsFrame", "Dock uses the frame color", "Paints the dock card in the color of the screen frame (solid), so the dock and the frame look like one piece.", {}},
         {Toggle, "dockBackground", "Background", "Draw the dock card behind the icons. Off leaves only the icons, with no card, shadow or border.", {}},
         {Slider, "dockRounding", "Rounding", "How round the corners of the dock are. The highest values make a full pill.", {}, 8, 40, 1, "px"},
         {Slider, "dockSpacing", "App spacing", "The space between the icons of the dock.", {}, 0, 24, 1, "px"},
@@ -1013,6 +1014,7 @@ void loadConfig() {
     g.val.insert({"dockLauncher", "0"});
     g.val.insert({"dockHug", "0"});
     g.val.insert({"dockBackground", "1"});
+    g.val.insert({"dockFollowsFrame", "0"});
     g.val.insert({"dockPosition", "bottom"});
     g.val.insert({"dockScreen", ""});
     g.val.insert({"perMonitorWallpapers", "0"});

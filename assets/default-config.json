@@ -207,6 +207,7 @@
   "dockLauncher": 1,
   "dockHug": 0,
   "dockBackground": 1,
+  "dockFollowsFrame": 0,
   "dockRounding": 20,
   "dockSpacing": 12,
   "dockBorder": 0,
