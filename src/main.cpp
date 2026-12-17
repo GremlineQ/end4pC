@@ -6,6 +6,7 @@
 #include <iomanip>
 #include "identity.h"
 #include "power_supply.h"
+#include "audio_watch.h"
 #include "gpuinfo.h"
 #include "hotcorners.h"
 #include "wsmonitors.h"
@@ -455,7 +456,7 @@ int main(int argc, char** argv) {
     awinRead(app);
     std::string wmPending, hyprActiveWindow;
 
-    int audioFd = startAudioWatcher();
+    int audioFd = startAudioWatcher(childSignalReset);
     readVolume(app);
     // PipeWire can set up the default sink and restore its saved volume after the shell starts.
     // Keep that startup traffic quiet. Explicit volume shortcuts can still show the OSD immediately.

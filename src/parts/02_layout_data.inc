@@ -574,27 +574,6 @@ int startNetlink() {
     return fd;
 }
 
-int startPowerWatcher() {
-    int fd = socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);
-    if (fd < 0) return -1;
-    sockaddr_nl sa{};
-    sa.nl_family = AF_NETLINK;
-    sa.nl_groups = 1;
-    if (bind(fd, reinterpret_cast<sockaddr*>(&sa), sizeof sa) < 0) { close(fd); return -1; }
-    return fd;
-}
-bool powerEventsPending(int fd) {
-    bool power = false;
-    char buf[8192];
-    for (;;) {
-        const ssize_t n = recv(fd, buf, sizeof buf, 0);
-        if (n <= 0) break;
-        for (const char* p = buf; p < buf + n; p += std::strlen(p) + 1)
-            if (std::strcmp(p, "SUBSYSTEM=power_supply") == 0) { power = true; break; }
-    }
-    return power;
-}
-
 bool readVolume(App& app) {
     FILE* f = popen("wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null", "r");
     if (!f) return false;
@@ -634,22 +613,6 @@ void runDetachedArgs(std::vector<const char*> argv) {
     }
 }
 void runDetached(std::initializer_list<const char*> args) { runDetachedArgs(std::vector<const char*>(args)); }
-
-int startAudioWatcher() {
-    int p[2];
-    if (pipe2(p, O_CLOEXEC | O_NONBLOCK) < 0) return -1;
-    if (fork() == 0) {
-        childSignalReset();
-        prctl(PR_SET_PDEATHSIG, SIGTERM);
-        dup2(p[1], STDOUT_FILENO);
-        int nul = open("/dev/null", O_WRONLY);
-        dup2(nul, STDERR_FILENO);
-        execlp("pactl", "pactl", "subscribe", nullptr);
-        _exit(127);
-    }
-    close(p[1]);
-    return p[0];
-}
 
 // ------------------------------------------------------------- compositor: which one runs, and Hyprland's command socket
 

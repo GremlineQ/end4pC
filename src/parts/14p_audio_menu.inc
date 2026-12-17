@@ -704,9 +704,6 @@ bool audioEventsChangeDevices(const std::string& events) {
            events.find("on card #") != std::string::npos || events.find("on sink-input #") != std::string::npos;
 }
 
-bool audioEventsChangeVolume(const std::string& events) {
-    return events.find("on sink #") != std::string::npos || events.find("on server") != std::string::npos;
-}
 bool audioEventsChangeMic(const std::string& events) {
     return events.find("on source #") != std::string::npos || events.find("on server") != std::string::npos;
 }
