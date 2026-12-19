@@ -92,7 +92,7 @@ void weatherPaint(App& app, DeskWidget& d, cairo_t* cr, int W, int H) {
     cairo_pattern_destroy(grad);
 
     PangoLayout* layout = pango_cairo_create_layout(cr);
-    auto text = [&](const char* font, const std::string& s, double x, double y, double alpha, bool rightAlign = false, bool center = false, double maxW = 0) {
+    auto text = [&](const char* font, const std::string& s, double x, double y, double alpha, bool rightAlign = false, bool center = false, double maxW = 0, int maxLines = 1, bool centerY = false) {
         PangoFontDescription* fd = pango_font_description_from_string(font);
         pango_layout_set_font_description(layout, fd);
         pango_font_description_free(fd);
@@ -100,13 +100,25 @@ void weatherPaint(App& app, DeskWidget& d, cairo_t* cr, int W, int H) {
         if (maxW > 0) {
             pango_layout_set_width(layout, static_cast<int>(maxW * PANGO_SCALE));
             pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+            pango_layout_set_height(layout, -maxLines);
+            pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
+            if (maxLines > 1 && pango_layout_is_ellipsized(layout)) {
+                // Wide temperatures may leave less room for the translated condition.
+                PangoFontDescription* smaller = pango_font_description_copy(pango_layout_get_font_description(layout));
+                while (pango_layout_is_ellipsized(layout) && pango_font_description_get_size(smaller) > 11 * PANGO_SCALE) {
+                    pango_font_description_set_size(smaller, pango_font_description_get_size(smaller) - PANGO_SCALE);
+                    pango_layout_set_font_description(layout, smaller);
+                }
+                pango_font_description_free(smaller);
+            }
         }
         int tw = 0, th = 0;
         pango_layout_get_pixel_size(layout, &tw, &th);
         cairo_set_source_rgba(cr, 1, 1, 1, alpha);
-        cairo_move_to(cr, rightAlign ? x - tw : center ? x - tw / 2.0 : x, y);
+        cairo_move_to(cr, rightAlign ? x - tw : center ? x - tw / 2.0 : x, centerY ? y - th / 2.0 : y);
         pango_cairo_show_layout(cr, layout);
         pango_layout_set_width(layout, -1);
+        pango_layout_set_height(layout, -1);
         pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_NONE);
         return th;
     };
@@ -120,26 +132,7 @@ void weatherPaint(App& app, DeskWidget& d, cairo_t* cr, int W, int H) {
     weatherDescribe(w.code, w.day, label, ic);
     auto deg = [](double v) { return std::to_string(static_cast<int>(std::lround(v))) + "°"; };
 
-    constexpr double kPinSize = 14, kPinGap = 4;
-    cairo_save(cr);
-    cairo_push_group(cr);
-    drawIcon(cr, "map-point", pad - 1, 21, static_cast<int>(kPinSize), Color{1, 1, 1});
-    cairo_pop_group_to_source(cr);
-    cairo_paint_with_alpha(cr, 0.92);
-    cairo_restore(cr);
-    text("Sans 10", w.city.empty() ? "Weather" : w.city, pad + kPinSize + kPinGap, 20, 0.92, false, false, W - 2 * pad - kPinSize - kPinGap - 120);
-    constexpr double kShapeBox = 40, kShapeTop = 46, kCondIcon = 30;
-    cairo_save(cr);
-    shapePath(cr, kM3IconShape, pad, kShapeTop, kShapeBox);
-    cairo_set_source_rgba(cr, 1, 1, 1, 0.22);
-    cairo_fill(cr);
-    cairo_restore(cr);
-    cairo_set_source_rgba(cr, 1, 1, 1, 1);
-    drawIcon(cr, ic, pad + (kShapeBox - kCondIcon) / 2.0, kShapeTop + (kShapeBox - kCondIcon) / 2.0, static_cast<int>(kCondIcon), Color{1, 1, 1}, true);
-    text("Sans Bold 14", label, pad + kShapeBox + 10, kShapeTop + kShapeBox / 2.0 - 11, 1.0);
-    text("Sans 11", "Feels like " + deg(w.feels), pad, 94, 0.95);
-    text("Sans 11", "H " + deg(w.hi) + " · L " + deg(w.lo), pad, 118, 0.8);
-    {
+    const double tempLeft = [&] {
         const std::string num = std::to_string(static_cast<int>(std::lround(w.temp)));
         PangoRectangle ink{};
         PangoFontDescription* fd = pango_font_description_from_string("Sans Bold 54");
@@ -168,7 +161,33 @@ void weatherPaint(App& app, DeskWidget& d, cairo_t* cr, int W, int H) {
         pango_layout_set_text(layout, num.c_str(), -1);
         cairo_move_to(cr, x0, 10);
         pango_cairo_show_layout(cr, layout);
-    }
+        return x0;
+    }();
+
+    constexpr double kPinSize = 14, kPinGap = 4;
+    cairo_save(cr);
+    cairo_push_group(cr);
+    drawIcon(cr, "map-point", pad - 1, 21, static_cast<int>(kPinSize), Color{1, 1, 1});
+    cairo_pop_group_to_source(cr);
+    cairo_paint_with_alpha(cr, 0.92);
+    cairo_restore(cr);
+    const double cityX = pad + kPinSize + kPinGap;
+    text("Sans 10", w.city.empty() ? "Weather" : w.city, cityX, 20, 0.92, false, false,
+         std::max(1.0, tempLeft - 12 - cityX));
+    constexpr double kShapeBox = 40, kShapeTop = 46, kCondIcon = 30;
+    cairo_save(cr);
+    shapePath(cr, kM3IconShape, pad, kShapeTop, kShapeBox);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.22);
+    cairo_fill(cr);
+    cairo_restore(cr);
+    cairo_set_source_rgba(cr, 1, 1, 1, 1);
+    drawIcon(cr, ic, pad + (kShapeBox - kCondIcon) / 2.0, kShapeTop + (kShapeBox - kCondIcon) / 2.0, static_cast<int>(kCondIcon), Color{1, 1, 1}, true);
+    const double conditionX = pad + kShapeBox + 10;
+    // Reserve the measured temperature width, including its degree sign, and wrap long translations.
+    text("Sans Bold 14", label, conditionX, kShapeTop + kShapeBox / 2.0, 1.0, false, false,
+         std::max(1.0, tempLeft - 12 - conditionX), 2, true);
+    text("Sans 11", "Feels like " + deg(w.feels), pad, 94, 0.95);
+    text("Sans 11", "H " + deg(w.hi) + " · L " + deg(w.lo), pad, 118, 0.8);
 
     const double colW = 62, x0 = W - pad - 3 * colW;
     for (int i = 0; i < 3; i++) {
