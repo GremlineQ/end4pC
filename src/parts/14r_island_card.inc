@@ -445,7 +445,15 @@ void islandLivePaint(App& app, cairo_t* cr) {
         setSource(cr, app.color("error"));
         cairo_fill(cr);
     } else {
+        cairo_save(cr);
+        if (g_icLive.key == "brightness") {
+            const double cx = kIcLivePadL + kIcLiveIcon / 2;
+            cairo_translate(cr, cx, cy);
+            cairo_rotate(cr, std::clamp(app.brightness, 0, 100) * 2 * M_PI / 100);
+            cairo_translate(cr, -cx, -cy);
+        }
         drawIcon(cr, g_icLive.icon.c_str(), kIcLivePadL, cy - kIcLiveIcon / 2, kIcLiveIcon, app.color(g_icLive.iconRole.c_str()), true);
+        cairo_restore(cr);
     }
     if (!g_icLive.label.empty()) clkText(cr, L, g_icLive.label, 13, false, kIcLivePadL + kIcLiveIcon + kIcLiveGap, cy, app.color("on_surface"));
     if (!g_icLive.value.empty()) clkText(cr, L, g_icLive.value, 14, true, 0, cy, app.color(g_icLive.valueRole.c_str()), 1, W - kIcLivePadR, 2);

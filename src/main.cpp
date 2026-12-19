@@ -884,12 +884,7 @@ int main(int argc, char** argv) {
             while ((n = read(app.brightFd, buf, sizeof buf)) > 0) app.brightBuf.append(buf, n);
             if (n == 0) brightnessJobDone(app);
         }
-        if (app.brightDirty && app.brightFd < 0 && std::chrono::steady_clock::now() >= app.brightSetAt) {
-            const std::string out = *app.brightDirtyOuts.begin();
-            app.brightDirtyOuts.erase(app.brightDirtyOuts.begin());
-            app.brightDirty = !app.brightDirtyOuts.empty();
-            startBrightnessJob(app, "set", app.brightVal[out], out);
-        }
+        dispatchBrightnessWrite(app, std::chrono::steady_clock::now());
         if (fds[13].revents & POLLIN) {
             char junk[256];
             while (read(g_clipFd, junk, sizeof junk) > 0) {}

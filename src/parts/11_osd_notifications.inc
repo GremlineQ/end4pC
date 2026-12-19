@@ -97,7 +97,14 @@ void drawOsd(App& app) {
     else icon = muted ? "volume_off" : app.volume < 50 ? "volume_down" : "volume_up";
     const double isz = 28, ix = horiz ? ox + 17 : ox + (w - isz) / 2, iy = horiz ? oy + (w - isz) / 2 : oy + h - isz - 17;
     const bool onFill = fillH > isz + 17 + 6;
+    cairo_save(cr);
+    if (o.kind == OsdBrightness) {
+        cairo_translate(cr, ix + isz / 2, iy + isz / 2);
+        cairo_rotate(cr, v * 2 * M_PI);
+        cairo_translate(cr, -ix - isz / 2, -iy - isz / 2);
+    }
     drawIcon(cr, icon, ix, iy, static_cast<int>(isz), app.color(muted ? "error" : onFill ? onFillName : "on_secondary_container"), true);
+    cairo_restore(cr);
 
     {
         const double rev = std::clamp(o.anim.reveal, 0.0, 1.0), dist = 36;
@@ -221,9 +228,10 @@ void changeBrightness(App& app, int delta, int absolute, std::string output) {
     app.brightOut = output;
     const auto known = app.brightVal.find(output);
     if (known == app.brightVal.end()) {  // its value is not known yet: ask, and apply the change when it arrives
-        auto& pend = app.brightPend[output];
-        pend.first += delta;
-        pend.second = absolute;
+        auto& pend = app.brightPend.try_emplace(output, 0, -1).first->second;
+        if (absolute >= 0) { pend.first = 0; pend.second = absolute; }
+        else if (pend.second >= 0) pend.second = std::clamp(pend.second + delta, isLaptopOutput(output) ? kMinLaptopBrightness : 0, 100);
+        else pend.first += delta;
         if (app.brightFd < 0) startBrightnessJob(app, "get", 0, output);
         return;
     }
@@ -231,8 +239,18 @@ void changeBrightness(App& app, int delta, int absolute, std::string output) {
     app.brightness = known->second;
     app.brightDirtyOuts.insert(output);
     app.brightDirty = true;
-    app.brightSetAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
     showOsd(app, OsdBrightness);
+}
+
+// Throttle hardware writes instead of waiting for input to stop. Only the latest
+// requested value for each monitor is queued while a helper is running.
+void dispatchBrightnessWrite(App& app, std::chrono::steady_clock::time_point now) {
+    if (!app.brightDirty || app.brightFd >= 0 || now < app.brightSetAt) return;
+    const std::string out = *app.brightDirtyOuts.begin();
+    startBrightnessJob(app, "set", app.brightVal[out], out);
+    if (app.brightFd >= 0) app.brightDirtyOuts.erase(out);
+    app.brightDirty = !app.brightDirtyOuts.empty();
+    app.brightSetAt = now + std::chrono::milliseconds(50);
 }
 
 // The control center and the OSD follow the monitor in focus: its value is shown, and read when it is not known.

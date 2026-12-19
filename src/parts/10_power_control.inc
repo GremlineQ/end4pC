@@ -548,7 +548,15 @@ void ccDrawDashboard(App& app, cairo_t* cr, PangoLayout* layout) {
         }
         cairo_restore(cr);
         const bool onFill = fh > 27;
-        drawIcon(cr, icon, r.x + (r.w - 26) / 2, r.y + r.h - 40, 26, onFill && !muted ? (loud ? onTertiary : onPrimary) : onSurf, false);
+        const double ix = r.x + (r.w - 26) / 2, iy = r.y + r.h - 40;
+        cairo_save(cr);
+        if (id == CcBright) {
+            cairo_translate(cr, ix + 13, iy + 13);
+            cairo_rotate(cr, std::clamp(value, 0.0, 1.0) * 2 * M_PI);
+            cairo_translate(cr, -ix - 13, -iy - 13);
+        }
+        drawIcon(cr, icon, ix, iy, 26, onFill && !muted ? (loud ? onTertiary : onPrimary) : onSurf, false);
+        cairo_restore(cr);
     };
     slider(CcBright, app.brightness < 0 ? 0 : app.brightness / 100.0, "sun", false);
     slider(CcVol, app.muted ? 0.0 : volFrac(app, app.volume), app.muted || app.volume == 0 ? "volume-cross" : app.volume < 50 ? "volume-small" : "volume-loud", app.muted,
