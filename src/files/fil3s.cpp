@@ -265,6 +265,11 @@ struct App {
     wl_data_source* dragSource = nullptr;
     wl_surface* dragIcon = nullptr;
     std::vector<std::string> dragPaths;
+    struct DragTransfer {
+        std::string data;
+        Clock::time_point retiredAt{};
+    };
+    std::map<wl_data_source*, DragTransfer> dragTransfers;
     uint32_t dragAction = 0;
     struct OfferInfo { std::set<std::string> mimes; uint32_t actions = 0; };
     std::map<wl_data_offer*, OfferInfo> offers;
@@ -275,7 +280,7 @@ struct App {
     std::string dndDest;
     int dndReadFd = -1;
     std::string dndBuf, dndReadDest;
-    uint32_t dndReadAction = 0;
+    uint32_t dndReadAction = 0, dndReadFinishAction = 0;
     wl_data_offer* dndReadOffer = nullptr;
     Clock::time_point dndReadAt{};
     Rect sidebar;
