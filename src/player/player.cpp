@@ -44,6 +44,7 @@
 #include "queueedit.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -63,7 +64,7 @@ constexpr int kDefaultW = 1000, kDefaultH = 640, kMinW = 820, kMinH = 520;
 constexpr double kDragEdge = 36, kDragScroll = 10;  // dragging a song: the strip at the edge of the list that scrolls it, and how much per turn of the loop
 constexpr double kPad = 24, kRadius = 36, kLeftW = 400, kEdge = 16, kGap = 12, kTop = 72;
 
-enum Id { None, BtnOpen, BtnClose, TabLyrics, TabQueue, TabPlaylists, BtnShuffle, BtnPrev, BtnPlay, BtnNext, BtnRepeat, Progress, VolumeBar, QueueRow, LyricRow, SearchField, SearchClear, NameField, SaveList, PlaylistRow, PlaylistDelete, TabFavorites, ScrollThumb, SongRow, SongFav, SongRemove, ListBack, PlayAll, MenuItem, MenuBg, QueueFav, QueueRemove, QueueGrip, UpNext, BtnLyricStyle, ShapeTile, ShapeMenuBg, LyStyleItem, LyStyleMenuBg, TabDownloads, DlUrl, DlUrlClear, DlAdd, DlFormat, DlQuality, DlFolder, DlCancel, DlRetry, DlPlay, DlClear, DlCopy };
+enum Id { None, BtnOpen, BtnClose, BtnMinimize, BtnMaximize, TabLyrics, TabQueue, TabPlaylists, BtnShuffle, BtnPrev, BtnPlay, BtnNext, BtnRepeat, Progress, VolumeBar, QueueRow, LyricRow, SearchField, SearchClear, NameField, SaveList, PlaylistRow, PlaylistDelete, TabFavorites, ScrollThumb, SongRow, SongFav, SongRemove, ListBack, PlayAll, MenuItem, MenuBg, QueueFav, QueueRemove, QueueGrip, UpNext, BtnLyricStyle, ShapeTile, ShapeMenuBg, LyStyleItem, LyStyleMenuBg, TabDownloads, DlUrl, DlUrlClear, DlAdd, DlFormat, DlQuality, DlFolder, DlCancel, DlRetry, DlPlay, DlClear, DlCopy };
 struct Hit { Rect r; int id, arg; };
 #include "../gui/pageslide.h"
 enum class Drag { None, Seek, Volume, Reorder };

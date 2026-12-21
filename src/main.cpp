@@ -220,6 +220,7 @@ void printUsage() {
         "\n"
         "The shell:\n"
         "  restart                          restart the shell          quit                   stop it\n"
+        "  kde [enable|disable|status]      KDE Plasma: use the shell as the desktop, give it back, or see which\n"
         "  ping                             'pong' when it runs        config                 the settings in use\n"
         "  set <key> <value>                change a setting (the keys of config.json, e.g. set barPosition bottom, set dock 1)\n"
         "  applytheme [image]               the wallpaper and the colors made from it; no path: the one in use\n"
@@ -408,8 +409,10 @@ int main(int argc, char** argv) {
     app.ready = true;
     if (wmKind() == Wm::Hyprland) ovRecoverGaps();  // (the shell may have ended with the overview open: its gaps go back)
     app.conflictCheckAt = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    if (wmKind() == Wm::Kde) freeKdeServices();
     startNotifications(app);
     startPolkit(app);
+    if (wmKind() == Wm::Kde) kdeSyncDesktop("start", app.wallpaper);
     {  // the apps of Tools > Autostart: once per login, not each time the shell restarts (scripts/autostart.py waits for each app's window)
         const char* rt = std::getenv("XDG_RUNTIME_DIR");
         const std::string marker = std::string(rt ? rt : "/tmp") + "/end4pC-autostarted";
@@ -419,7 +422,7 @@ int main(int argc, char** argv) {
             runDetached({script.c_str()});
         }
     }
-    if (app.cfg.lockOnStart) {
+    if (app.cfg.lockOnStart && wmKind() != Wm::Kde) {  // (Plasma has no session lock for the shell to use)
         const char* rt = std::getenv("XDG_RUNTIME_DIR");
         const std::string marker = std::string(rt ? rt : "/tmp") + "/end4pC-started";
         if (access(marker.c_str(), F_OK) != 0) {
@@ -451,6 +454,7 @@ int main(int argc, char** argv) {
     const std::string sockPath = runtimeDir() + "/end4pC.sock";
     int ipcFd = listenSocket(sockPath);
     if (ipcFd < 0) std::fprintf(stderr, "warning: could not open %s\n", sockPath.c_str());
+    if (wmKind() == Wm::Kde) startKdeBinds();
     int wmFd = wmEventSocket();  // -1 when the compositor has no event socket (Hyprland's socket2, niri's event stream)
     kbdRead(app);
     awinRead(app);

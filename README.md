@@ -10,6 +10,7 @@ No Qt, no QML, no GTK widgets: just `cairo` + `pango` in one small process.
 ![niri](https://img.shields.io/badge/niri-supported-9ece6a?style=flat-square)
 ![sway](https://img.shields.io/badge/SwayFX-supported-7aa2f7?style=flat-square)
 ![MangoWC](https://img.shields.io/badge/MangoWC-supported-cba6f7?style=flat-square)
+![KDE Plasma](https://img.shields.io/badge/KDE%20Plasma-supported-3daee9?style=flat-square)
 ![C++](https://img.shields.io/badge/C%2B%2B-meson%20%2B%20ninja-f7768e?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL--3.0-bb9af7?style=flat-square)
 ![Status](https://img.shields.io/badge/status-pre--alpha3-e0af68?style=flat-square)
@@ -57,13 +58,19 @@ The full list is in [Features](docs/features.md).
 
 ## Install
 
-On Arch Linux, Fedora and Void Linux the installer does everything (it asks before it changes anything, and moves your old configs to a backup, never deletes them). It asks which compositors you want set up — Hyprland, niri, sway or MangoWC (`--compositors hyprland,niri,sway,mango`):
+On Arch Linux, Fedora and Void Linux the installer does everything (it asks before it changes anything, and moves your old configs to a backup, never deletes them). It asks which compositors you want set up — Hyprland, niri, sway, MangoWC or KDE Plasma (`--compositors hyprland,niri,sway,mango,kde`):
 
 ```bash
 git clone https://github.com/pctrade/end4pC.git ~/.config/end4pC
 ~/.config/end4pC/installer/install.sh --dry-run    # shows what it would do, changes nothing
 ~/.config/end4pC/installer/install.sh              # asks before it does anything
 ```
+
+### KDE Plasma
+
+Pick **6 · KDE Plasma** in the installer, or start the shell in a Plasma (Wayland) session you already have. **Nothing on your KDE changes until you answer
+yes** to the question the shell asks once (*Use end4pC as your KDE desktop?*), or run `end4pC kde enable`. `end4pC kde disable` gives everything
+back to KDE. What it changes, what works and what does not: [kde/README.md](kde/README.md).
 
 ### Choosing which apps you get
 

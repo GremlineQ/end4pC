@@ -129,7 +129,20 @@ bool kbSave(const std::vector<Kb>& rows) {
     }
     return rename(tmp.c_str(), path.c_str()) == 0;
 }
-void kbApply() { (void)!std::system("hyprctl reload >/dev/null 2>&1 &"); }
+// KDE Plasma: scripts/kde-binds.py registers the table with KWin (the shell starts it); a signal makes it read the table again, lets go
+// of every key (SIGUSR1, while a new shortcut is recorded) or takes the keys back (SIGUSR2).
+bool kbOnKde() {
+    const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");
+    const char* hypr = std::getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    return desktop && std::string(desktop).find("KDE") != std::string::npos && !(hypr && *hypr);
+}
+void kbSignalKdeBinds(const char* signal) {
+    (void)!std::system((std::string("pkill -") + signal + " -f 'scripts/[k]de-binds.py' >/dev/null 2>&1").c_str());
+}
+void kbApply() {
+    if (kbOnKde()) { kbSignalKdeBinds("HUP"); return; }
+    (void)!std::system("hyprctl reload >/dev/null 2>&1 &");
+}
 
 // ---- the names of the keys ------------------------------------------------------------------------------------------------------------
 std::string kbUpper(std::string s) { for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return s; }
@@ -220,6 +233,7 @@ bool g_kbGrabbed = false;
 void kbGrab(bool on) {
     if (on == g_kbGrabbed) return;
     g_kbGrabbed = on;
+    if (kbOnKde()) { kbSignalKdeBinds(on ? "USR1" : "USR2"); return; }
     trRunSync({"hyprctl", "eval", on ? "hl.dispatch(hl.dsp.submap(\"capture\"))" : "hl.dispatch(hl.dsp.submap(\"reset\"))"}, "", nullptr, 1500);
 }
 

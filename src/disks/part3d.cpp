@@ -45,6 +45,7 @@
 #include "bootimage.h"
 #include "diskmodel.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -57,7 +58,7 @@ constexpr int kDefaultW = 1040, kDefaultH = 700, kMinW = 720, kMinH = 520;
 constexpr double kPad = 16, kHead = 44, kGap = 12, kListW = 280, kCard = 28;
 constexpr std::chrono::milliseconds kReadEvery{2000};
 
-enum Id { None, BtnClose, BtnRefresh, DiskCard, PartRow, BarSeg, CopyPath, BtnBoot, BtnBack, ChooseIso, StartWrite, StopWrite, Retry };
+enum Id { None, BtnClose, BtnMinimize, BtnMaximize, BtnRefresh, DiskCard, PartRow, BarSeg, CopyPath, BtnBoot, BtnBack, ChooseIso, StartWrite, StopWrite, Retry };
 struct Hit { Rect r; int id, arg; };
 
 struct Buffer {

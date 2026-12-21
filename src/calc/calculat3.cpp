@@ -43,6 +43,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "engine.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -60,7 +61,7 @@ enum class SideTab { History, Variables, Functions };
 enum class KeyKind { Digit, Op, Func, Equals, Clear, Back };
 enum class Act { Insert, Clear, Back, Equals, Negate };
 
-enum Id { None, BtnClose, BtnSide, BtnSettings, ModeBtn, DisplayBox, KeyBtn, AngleChip, TabBtn, HistLoad, HistInsert, HistClear, VarInsert, VarDelete, FnInsert, BaseLine, BaseChip,
+enum Id { None, BtnClose, BtnMinimize, BtnMaximize, BtnSide, BtnSettings, ModeBtn, DisplayBox, KeyBtn, AngleChip, TabBtn, HistLoad, HistInsert, HistClear, VarInsert, VarDelete, FnInsert, BaseLine, BaseChip,
           WordChip, FnDelete, CatBtn, FromItem, ToItem, SwapBtn, CopyBtn, SetAngle, SetStyle, SetDigits, SetThousands, SetTrailing, Scrim, SidePanel, PanelCard, ResultLine };
 struct Hit { Rect r; int id, arg; };
 

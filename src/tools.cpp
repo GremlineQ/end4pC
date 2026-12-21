@@ -52,6 +52,7 @@
 
 #include "cursor-shape-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
+#include "gui/winctl.h"
 #include "hidpi.h"
 #include "text-input-unstable-v3-client-protocol.h"
 
@@ -280,6 +281,7 @@ struct App {
     bool inside = false;
     int hoverTab = -1;
     bool hoverClose = false, pageHot = false;
+    int hoverWin = 0;  // 1 maximize, 2 minimize: the KDE-only header buttons
     bool tabMenu = false, hoverGear = false, tabMenuError = false, tabMenuClick = false;
     int tabMenuChoice = -1, tabMenuHover = -1;
     double menuT = 0;               // how far the tab menu is open, for its animation: 0 gone, 1 shown
@@ -658,9 +660,19 @@ int pageCount() { return static_cast<int>(g.pages.size()); }
 
 Rect contentRect() { return {kPad, kBarH, g.width - 2.0 * kPad, g.height - kBarH - kPad}; }
 Rect closeRect() { return {g.width - kPad - kCloseSize, (kBarH - kCloseSize) / 2, kCloseSize, kCloseSize}; }
+// The KDE-only buttons sit left of the close disc: k 0 is maximize, k 1 minimize.
+Rect winRect(int k) {
+    Rect r = closeRect();
+    r.x -= (k + 1) * (r.w + winctl::kGap);
+    return r;
+}
+int winHit(double x, double y) {
+    if (!winctl::wanted()) return 0;
+    return winRect(0).contains(x, y) ? 1 : winRect(1).contains(x, y) ? 2 : 0;
+}
 Rect gearRect() {
     Rect r = closeRect();
-    r.x -= r.w + 8;
+    r.x -= r.w + 8 + winctl::reserved(r.w);
     return r;
 }
 
@@ -773,6 +785,15 @@ void drawClose(cairo_t* cr) {
     src(cr, g.hoverClose ? mix(g.color("error"), g.color("surface_container_highest"), 0.3) : g.color("surface_container_highest"));
     cairo_fill(cr);
     icon(cr, "close-circle", c.x + (c.w - 22) / 2, c.y + (c.h - 22) / 2, 22, g.hoverClose ? g.color("error") : g.color("on_surface_variant"));
+    double rx = winRect(0).x;
+    winctl::buttons(rx, c.w, 2, 1, [&](double bx, int id, const char* ic) {
+        const bool hot = g.hoverWin == id;
+        cairo_new_sub_path(cr);
+        cairo_arc(cr, bx + c.w / 2, c.y + c.h / 2, c.w / 2, 0, 2 * M_PI);
+        src(cr, hot ? mix(g.color("primary"), g.color("surface_container_highest"), 0.25) : g.color("surface_container_highest"));
+        cairo_fill(cr);
+        icon(cr, ic, bx + (c.w - 22) / 2, c.y + (c.h - 22) / 2, 22, hot ? g.color("primary") : g.color("on_surface_variant"));
+    });
 }
 
 constexpr double kTabMenuHeader = 40, kTabMenuRow = 28, kTabMenuPad = 8, kTabMenuFooter = 20, kTabGripWidth = 26;
@@ -1063,7 +1084,7 @@ void render() {
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    rrect(cr, 0, 0, W, H, kWinRadius);
+    rrect(cr, 0, 0, W, H, winctl::cornerRadius(kWinRadius));
     src(cr, g.color("background"));
     cairo_fill(cr);
     drawTitle(cr);
@@ -1116,7 +1137,7 @@ void updateCursor() {
     int shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
     if (g.tabDragFrom >= 0) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING;
     else if (overTabGrip(g.tabMenuHover, g.px)) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB;
-    else if (g.hoverTab >= 0 || g.hoverClose || g.hoverGear || g.tabMenuHover >= 0) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
+    else if (g.hoverTab >= 0 || g.hoverClose || g.hoverWin || g.hoverGear || g.tabMenuHover >= 0) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
     else if (g.pageHot) {
         const Rect r = contentRect();
         const Cursor c = cur().cursor(g.px - r.x, g.py - r.y);
@@ -1211,13 +1232,15 @@ void reorderToolTab(int from, int to) {
 void motion() {
     const int tab = g.tabMenu ? -1 : tabAt(g.px, g.py);
     const bool close = closeRect().contains(g.px, g.py);
+    const int win = winHit(g.px, g.py);
     const bool gear = !g.solo && gearRect().contains(g.px, g.py);
     const int menuRow = g.tabMenu ? tabMenuAt(g.px, g.py) : -1;
     const Rect r = contentRect();
     const bool hot = !g.tabMenu && r.contains(g.px, g.py) && g.switchT >= 1;
-    if (tab != g.hoverTab || close != g.hoverClose || gear != g.hoverGear || menuRow != g.tabMenuHover) g.dirty = true;
+    if (tab != g.hoverTab || close != g.hoverClose || win != g.hoverWin || gear != g.hoverGear || menuRow != g.tabMenuHover) g.dirty = true;
     g.hoverTab = tab;
     g.hoverClose = close;
+    g.hoverWin = win;
     g.hoverGear = gear;
     g.tabMenuHover = menuRow;
     if (hot) { if (cur().motion(g.px - r.x, g.py - r.y)) g.dirty = true; }
@@ -1251,6 +1274,7 @@ void click(bool press) {
         return;
     }
     if (press && g.hoverClose) { g.running = false; return; }
+    if (press && g.hoverWin) { g.hoverWin == 1 ? winctl::toggleMaximize(g.toplevel) : winctl::minimize(g.toplevel); return; }
     if (press && (g.hoverGear || g.tabMenu)) {
         g.tabMenuClick = true;
         if (g.hoverGear) showTabMenu(!g.tabMenu);
@@ -1345,7 +1369,8 @@ void onXdgConfigure(void*, xdg_surface* s, uint32_t serial) {
     g.dirty = true;
 }
 const xdg_surface_listener kXdgSurfaceListener = {onXdgConfigure};
-void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array*) {
+void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array* states) {
+    winctl::track(states);
     if (w > 0 && h > 0) { g.width = std::max(720, w); g.height = std::max(480, h); }
     g.dirty = true;
 }

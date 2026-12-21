@@ -20,6 +20,15 @@ fi
 mkdir -p "$dir"
 file="$dir/Screenshot_$(date +%Y-%m-%d_%H.%M.%S.%3N).png"
 
+if [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* && -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+  # KDE Plasma: KWin has no wlr-screencopy, so grim and slurp cannot capture; spectacle takes the picture.
+  case "$mode" in
+    region|edit) spectacle -b -n -r -o "$file" ;;
+    screen)      spectacle -b -n -m -o "$file" ;;
+    window)      spectacle -b -n -a -o "$file" ;;
+    *) echo "usage: $0 region|screen|window|edit [#rrggbb]" >&2; exit 2 ;;
+  esac
+else
 case "$mode" in
   region|edit)
     # Dimmed screen, the chosen area stays clear, border in the shell's accent colour, size shown while dragging.
@@ -36,6 +45,7 @@ case "$mode" in
   *)
     echo "usage: $0 region|screen|window|edit [#rrggbb]" >&2; exit 2 ;;
 esac
+fi
 
 [ -s "$file" ] || { echo "screenshot failed" >&2; exit 1; }
 

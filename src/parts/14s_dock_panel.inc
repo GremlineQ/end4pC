@@ -180,6 +180,7 @@ int dtpIndexAt(const App& app, double x, double left) {
 
 void dtpActivate(App& app, const DockItem& it) {
     if (it.addresses.empty()) { dockLaunch(it); return; }
+    if (dockMinimizeActive(it)) return;
     const bool next = it.focused && it.addresses.size() > 1;
     dockFocus(next ? it.addresses[1] : it.addresses[0]);
 }

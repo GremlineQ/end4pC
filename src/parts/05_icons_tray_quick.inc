@@ -840,15 +840,19 @@ void startRecording(App& app, const std::string& geometry = "", const std::strin
 
     recAudioCleanup();
     std::string audioDev;
+    const bool onKde = wmKind() == Wm::Kde;  // KWin has no wlr-screencopy for wf-recorder: gpu-screen-recorder takes the picture from the GPU
     const bool wantDesktop = app.cfg.recordDesktop != 0, wantMic = app.cfg.recordAudio != 0;
-    if (wantDesktop && wantMic) {
+    if (onKde) {
+        // (gpu-screen-recorder reads the default devices by name, and mixes them with "|")
+        audioDev = wantDesktop && wantMic ? "default_output|default_input" : wantDesktop ? "default_output" : wantMic ? "default_input" : "";
+    } else if (wantDesktop && wantMic) {
         audioDev = recMixedSource();
         if (audioDev.empty()) audioDev = "-";
     } else if (wantDesktop) {
         const std::string sink = cmdFirstLine("pactl get-default-sink 2>/dev/null");
         if (recSafeName(sink)) audioDev = sink + ".monitor";
     } else if (wantMic) audioDev = "-";
-    if (wantDesktop && (audioDev.empty() || audioDev == "-"))
+    if (!onKde && wantDesktop && (audioDev.empty() || audioDev == "-"))
         runDetached({"notify-send", "-a", "end4pC", "Recording", "The computer's sound could not be found: recording without it."});
 
     int p[2];
@@ -861,6 +865,15 @@ void startRecording(App& app, const std::string& geometry = "", const std::strin
         dup2(nul, STDIN_FILENO);
         dup2(nul, STDOUT_FILENO);
         std::vector<std::string> args = {"wf-recorder"};
+        if (onKde) {
+            args = {"gpu-screen-recorder", "-c", "mp4", "-f", std::to_string(app.cfg.recordFps > 0 ? app.cfg.recordFps : 60)};
+            int gx = 0, gy = 0, gw = 0, gh = 0;
+            if (!geometry.empty() && std::sscanf(geometry.c_str(), "%d,%d %dx%d", &gx, &gy, &gw, &gh) == 4)
+                args.insert(args.end(), {"-w", "region", "-region", std::to_string(gw) + "x" + std::to_string(gh) + "+" + std::to_string(gx) + "+" + std::to_string(gy)});
+            else args.insert(args.end(), {"-w", output.empty() ? "focused" : output});
+            if (!audioDev.empty()) args.insert(args.end(), {"-a", audioDev});
+            args.insert(args.end(), {"-o", file});
+        } else {
         if (audioDev == "-") args.push_back("-a");
         else if (!audioDev.empty()) args.push_back("--audio=" + audioDev);
         if (app.cfg.recordFps > 0) { args.push_back("-r"); args.push_back(std::to_string(app.cfg.recordFps)); }
@@ -868,15 +881,16 @@ void startRecording(App& app, const std::string& geometry = "", const std::strin
         else if (!output.empty()) { args.push_back("-o"); args.push_back(output); }
         args.push_back("-f");
         args.push_back(file);
+        }
         std::vector<char*> av;
         for (auto& a : args) av.push_back(const_cast<char*>(a.c_str()));
         av.push_back(nullptr);
-        if (app.cfg.recordEditorCompatible && app.cfg.recordFps > 0) {
+        if (!onKde && app.cfg.recordEditorCompatible && app.cfg.recordFps > 0) {
             recEditorCompatible(av.data(), file);
             _exit(0);
         }
         childSignalReset();
-        execvp("wf-recorder", av.data());
+        execvp(av[0], av.data());
         _exit(127);
     }
     close(p[1]);

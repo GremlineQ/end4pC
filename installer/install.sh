@@ -3,7 +3,7 @@
 #
 #   ./install.sh                 asks before doing anything
 #   ./install.sh -y              no questions (what the defaults say)
-#   ./install.sh --compositors hyprland,niri,sway,mango   which compositors to set up: any of hyprland, niri, sway, mango, or `all` (default: hyprland)
+#   ./install.sh --compositors hyprland,niri,sway,mango,kde   which compositors to set up: any of hyprland, niri, sway, mango, kde (KDE Plasma), or `all` = the first four (default: hyprland)
 #   ./install.sh --no-packages   do not install packages (only the files and the build)
 #   ./install.sh --no-dots       do not copy the dotfiles
 #   ./install.sh --no-build      copy the shell's source but do not build it
@@ -102,8 +102,8 @@ banner() {
 }
 
 # ---------------------------------------------------------------------------------------------------------------- compositors
-# COMPOSITORS: the ones to set up, in a fixed order (hyprland niri sway mango). parse_compositors "list": names separated by commas or spaces,
-# or numbers (1 Hyprland, 2 niri, 3 sway, 5 MangoWC, 4 all of them), or `all`; returns 1 on a name it does not know.
+# COMPOSITORS: the ones to set up, in a fixed order (hyprland niri sway mango kde). parse_compositors "list": names separated by commas or spaces,
+# or numbers (1 Hyprland, 2 niri, 3 sway, 5 MangoWC, 6 KDE Plasma, 4 the first four), or `all` (the same four: KDE is only set up when you ask for it); returns 1 on a name it does not know.
 COMPOSITORS=()
 parse_compositors() {
     local want=() tok c lower
@@ -115,17 +115,18 @@ parse_compositors() {
             niri|2) want+=(niri) ;;
             sway|swayfx|3) want+=(sway) ;;
             mango|mangowc|mangowm|5) want+=(mango) ;;
+            kde|plasma|6) want+=(kde) ;;
             *) return 1 ;;
         esac
     done
     COMPOSITORS=()
-    for c in hyprland niri sway mango; do
+    for c in hyprland niri sway mango kde; do
         [[ " ${want[*]:-} " == *" $c "* ]] && COMPOSITORS+=("$c")
     done
     [ "${#COMPOSITORS[@]}" -gt 0 ]
 }
 has_comp() { [[ " ${COMPOSITORS[*]} " == *" $1 "* ]]; }
-comp_title() { case "$1" in hyprland) echo "Hyprland" ;; niri) echo "niri" ;; sway) echo "sway (SwayFX)" ;; mango) echo "MangoWC" ;; esac; }
+comp_title() { case "$1" in hyprland) echo "Hyprland" ;; niri) echo "niri" ;; sway) echo "sway (SwayFX)" ;; mango) echo "MangoWC" ;; kde) echo "KDE Plasma" ;; esac; }
 
 # ---------------------------------------------------------------------------------------------------------------- checks
 [ "$(id -u)" -ne 0 ] || die "do not run this as root: it asks for sudo only where it needs it"
@@ -139,7 +140,7 @@ if [ -f "$HERE/../meson.build" ]; then  # run from a clone of the repository: th
 elif [ ! -d "$HERE/end4pC" ] && [ ! -d "$PROJECT" ]; then die "the shell's source is not here ($HERE/end4pC) and ~/.config/end4pC does not exist"; fi
 
 if [ "$COMPS_GIVEN" = 1 ]; then
-    parse_compositors "$COMPS_ARG" || die "--compositors: use hyprland, niri, sway, mango (separated by commas) or all (got: $COMPS_ARG)"
+    parse_compositors "$COMPS_ARG" || die "--compositors: use hyprland, niri, sway, mango, kde (separated by commas) or all (got: $COMPS_ARG)"
 else
     COMPOSITORS=(hyprland)
 fi
@@ -161,12 +162,13 @@ if [ "$COMPS_GIVEN" != 1 ] && [ "$ASSUME_YES" != 1 ]; then
     printf '      %s2%s  niri\n' "$B" "$N"
     printf '      %s3%s  sway (SwayFX)      %s(SwayFX comes from the AUR)%s\n' "$B" "$N" "$D" "$N"
     printf '      %s5%s  MangoWC\n' "$B" "$N"
-    printf '      %s4%s  all four\n' "$B" "$N"
+    printf '      %s6%s  KDE Plasma         %s(use the shell as the desktop of a KDE session: it asks first, keeps backups, and can be undone)%s\n' "$B" "$N" "$D" "$N"
+    printf '      %s4%s  the first four\n' "$B" "$N"
     while :; do
         read -r -p "  ${C}?${N} Numbers separated by spaces (e.g. 1 3), ${B}Enter${N} = Hyprland: " reply || reply=""
         [ -n "$reply" ] || reply=1
         parse_compositors "$reply" && break
-        echo "    not understood: type numbers (1 2 3 5, or 4 for all) or names (hyprland niri sway mango all)"
+        echo "    not understood: type numbers (1 2 3 5 6, or 4 for the first four) or names (hyprland niri sway mango kde all)"
     done
 fi
 names=(); for c in "${COMPOSITORS[@]}"; do names+=("$(comp_title "$c")"); done
@@ -637,6 +639,20 @@ install_mango() {
     fi
 }
 
+# KDE Plasma. The packages come from packages/compositors/kde*.txt. Taking the desktop over (removing the panel, the shortcuts, the notifications
+# and the polkit agent of Plasma) is kde/setup.sh: here it asks, and it can only run inside a Plasma session. `end4pC kde enable` does it later.
+install_kde() {
+    case "${XDG_CURRENT_DESKTOP:-}" in
+        *KDE*)
+            if ask "Use the shell as your KDE desktop now? (it removes the Plasma panel and takes your KDE shortcuts; backups are kept, and 'end4pC kde disable' undoes it)" y; then
+                run bash "$PROJECT/kde/setup.sh" enable || warn "kde/setup.sh enable did not finish: run  end4pC kde enable  from the KDE session"
+            else
+                echo "    kde   : nothing was changed. The shell asks once when it starts inside KDE; or run: end4pC kde enable"
+            fi ;;
+        *) echo "    kde   : this is not a KDE session: nothing was changed. Log in to Plasma and run: end4pC kde enable  (the shell also asks the first time it starts there)" ;;
+    esac
+}
+
 install_compositor_configs() {
     local c
     for c in "${COMPOSITORS[@]}"; do
@@ -645,6 +661,7 @@ install_compositor_configs() {
             niri) say "niri: ~/.config/niri"; install_niri ;;
             sway) say "sway (SwayFX): ~/.config/sway"; install_sway ;;
             mango) say "MangoWC: ~/.config/mango"; install_mango ;;
+            kde) say "KDE Plasma: the shell as the desktop of a Plasma session"; install_kde ;;
         esac
     done
     if { has_comp niri || has_comp sway; } && ! has_comp hyprland; then install_helper_scripts; fi
@@ -756,7 +773,7 @@ if [ -x "$PROJECT/build/end4pC" ] || [ "$DRY" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------------------------------------------- compositor configs
-if [ "$DO_DOTS" = 1 ] && { has_comp niri || has_comp sway || has_comp mango; }; then
+if [ "$DO_DOTS" = 1 ] && { has_comp niri || has_comp sway || has_comp mango || has_comp kde; }; then
     section "Compositor setup"
     run mkdir -p "$BACKUP"
     install_compositor_configs
@@ -820,6 +837,11 @@ fi
 if has_comp mango; then
     printf '    %s%s%s  MangoWC: log out and pick the MangoWC session, or from a TTY: mango\n' "$C" "$n" "$N"
     printf '       ~/.config/mango/config.toml (or your own config, with the shell'\''s start sourced from end4pC.conf) starts the shell. Tags 1-9 are its workspaces.\n'
+    n=$((n + 1))
+fi
+if has_comp kde; then
+    printf '    %s%s%s  KDE Plasma: log in to a Plasma (Wayland) session. The shell starts with it; the first time it asks whether to be the desktop.\n' "$C" "$n" "$N"
+    printf '       end4pC kde enable | disable | status   (disable gives KDE its panel, shortcuts, notifications and polkit agent back).\n'
     n=$((n + 1))
 fi
 printf '    %s%s%s  Keys: %sSUPER%s launcher · %sSUPER+W%s wallpapers · %sSUPER+M%s media · %sSUPER+Escape%s Settings · %sSUPER+/%s Tools\n' "$C" "$n" "$N" "$B" "$N" "$B" "$N" "$B" "$N" "$B" "$N" "$B" "$N"

@@ -658,6 +658,15 @@ void handleClient(App& app, int listenFd) {
     }
     else if (cmd == "quit") { app.running = false; reply = "bye"; }
     else if (cmd == "restart") { restartShell(); reply = "restarting"; }
+    else if (cmd == "kde" || cmd.rfind("kde ", 0) == 0) {  // KDE Plasma: end4pC as the desktop (kde/setup.sh)
+        const std::string what = cmd.size() > 4 ? cmd.substr(4) : "status";
+        if (what != "enable" && what != "disable" && what != "status") reply = "usage: kde enable|disable|status";
+        else {
+            const std::string script = kdeSetupScript();
+            reply = captureArgv({"bash", script, what});
+            if (what == "enable") { reply += "Restarting the shell to take the desktop.\n"; restartShell(); }
+        }
+    }
     else reply = "unknown command";
     reply += '\n';
     (void)!write(c, reply.data(), reply.size());
@@ -777,10 +786,60 @@ int mangoEventFd() {
     return p[0];
 }
 
+// KDE Plasma: a pipe from scripts/kwin-watch.py, which prints the desktops and windows as one JSON line after every change.
+int kdeEventFd() {
+    int p[2];
+    if (pipe2(p, O_CLOEXEC | O_NONBLOCK) < 0) return -1;
+    const std::string helper = kwinHelper();
+    if (fork() == 0) {
+        childSignalReset();
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        dup2(p[1], STDOUT_FILENO);
+        const int nul = open("/dev/null", O_WRONLY);
+        dup2(nul, STDERR_FILENO);
+        execlp("python3", "python3", helper.c_str(), "watch", nullptr);
+        _exit(127);
+    }
+    close(p[1]);
+    return p[0];
+}
+
+// KDE Plasma: the helper that registers the keybind table with KWin (scripts/kde-binds.py). It ends with the shell, and a newer one
+// takes over from an older one.
+void startKdeBinds() {
+    if (!kdeModeOn()) return;
+    const std::string helper = assetsDir() + "/../scripts/kde-binds.py";
+    if (fork() == 0) {
+        childSignalReset();
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        const int nul = open("/dev/null", O_WRONLY);
+        dup2(nul, STDOUT_FILENO);
+        dup2(nul, STDERR_FILENO);
+        execlp("python3", "python3", helper.c_str(), nullptr);
+        _exit(127);
+    }
+}
+
+// KDE Plasma: the shell has its own notifications and polkit agent, but Plasma's own (plasmashell and the polkit agent service) hold
+// those D-Bus names. They are stopped for this session (kde/restore-panel.sh starts them again); Plasma starts them at the next login.
+void freeKdeServices() {
+    if (!kdeModeOn()) return;
+    captureArgv({"systemctl", "--user", "stop", "plasma-polkit-agent.service", "plasma-plasmashell.service"});
+}
+
+// KDE Plasma: KWin's Overview draws the wallpaper of plasmashell, not the shell's own, so plasmashell (started once the shell owns the
+// notifications and polkit names, which it then leaves alone) gets the same picture (scripts/kde-desktop.py).
+void kdeSyncDesktop(const std::string& mode, const std::string& image) {
+    if (!kdeModeOn()) return;
+    const std::string helper = assetsDir() + "/../scripts/kde-desktop.py";
+    runDetached({"python3", helper.c_str(), mode.c_str(), image.c_str()});
+}
+
 // The event socket of the running compositor, or -1: Hyprland's socket2, niri's event stream, or a pipe from swaymsg/mmsg.
 int wmEventSocket() {
     if (wmKind() == Wm::Sway) return swayEventFd();
     if (wmKind() == Wm::Mango) return mangoEventFd();
+    if (wmKind() == Wm::Kde) return kdeEventFd();
     return wmKind() == Wm::Niri ? niriEventSocket() : hyprEventSocket();
 }
 

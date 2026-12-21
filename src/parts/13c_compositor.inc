@@ -70,6 +70,17 @@ std::string swayJq(const char* type, const std::string& program) {
     return std::string("swaymsg -r -t ") + type + " 2>/dev/null | jq -r '" + kSwayJq + program + "'";
 }
 
+// ---- KDE Plasma helpers. KWin has no window list on D-Bus, so scripts/kwin-watch.py runs a script inside KWin that keeps the desktops
+// and the windows (in focus order) in a JSON file; the readers below are jq programs over that file, as the niri and MangoWC ones are.
+// Desktops are KWin's virtual desktops (1..count). Window ids are KWin's internal ids ({uuid}). The jq programs have no single quotes.
+std::string kwinStateFile() { return runtimeDir() + "/end4pC-kwin.json"; }
+
+std::string kwinHelper() { return assetsDir() + "/../scripts/kwin-watch.py"; }
+
+std::string kdeJq(const std::string& program) {
+    return "jq -r '" + program + "' '" + kwinStateFile() + "' 2>/dev/null";
+}
+
 const std::map<std::string, std::string>& kbdRuleNames() {
     static const std::map<std::string, std::string> names = [] {
         std::map<std::string, std::string> out;
@@ -116,6 +127,8 @@ XkbLayout xkbForName(const std::string& name) {
 }
 
 std::string wmActiveWindowTsv() {
+    if (wmKind() == Wm::Kde)
+        return captureArgv({"bash", "-c", kdeJq(". as $s | ([.windows[] | select(.id == $s.active)] | .[0] // {}) | [.cls // \"\", .title // \"\"] | @tsv")});
     if (wmKind() == Wm::Niri)
         return captureArgv({"bash", "-c", "niri msg --json focused-window 2>/dev/null | jq -r '[.app_id // \"\", .title // \"\"] | @tsv'"});
     if (wmKind() == Wm::Sway)
@@ -126,6 +139,8 @@ std::string wmActiveWindowTsv() {
 }
 
 std::string wmWindowsTsv() {
+    if (wmKind() == Wm::Kde)
+        return captureArgv({"bash", "-c", kdeJq(".windows[] | [.id, .cls, (.rank|tostring), .id, (.desk|tostring), .title] | @tsv")});
     if (wmKind() == Wm::Niri) {
         return captureArgv({"bash", "-c", niriWindowsJq(std::string(kNiriFocusTime) +
             "($ws | map({(.id|tostring): .idx}) | add // {}) as $idx"
@@ -148,6 +163,8 @@ std::string wmWindowsTsv() {
 }
 
 std::string wmWorkspaceAppsTsv() {
+    if (wmKind() == Wm::Kde)
+        return captureArgv({"bash", "-c", kdeJq(". as $s | .windows[] | select(.desk > 0) | [(.desk|tostring), .cls, (if .id == $s.active then 1e15 else 1 end)] | @tsv")});
     if (wmKind() == Wm::Niri) {
         return captureArgv({"bash", "-c", niriWindowsJq(std::string(kNiriFocusTime) + kNiriOutputIdx +
             " | [.[] | select($idx[(.workspace_id|tostring)] != null)] as $w"
@@ -170,6 +187,11 @@ std::string wmWorkspaceAppsTsv() {
 
 std::set<int> wmOccupiedWorkspaces() {
     std::set<int> occ;
+    if (wmKind() == Wm::Kde) {
+        std::istringstream in(captureArgv({"bash", "-c", kdeJq("[.windows[].desk | select(. > 0)] | unique[]")}));
+        for (int id; in >> id;) occ.insert(id);
+        return occ;
+    }
     if (wmKind() == Wm::Niri) {
         const std::string out = captureArgv({"bash", "-c", niriWindowsJq(std::string(kNiriOutputIdx) + " | .[] | ($idx[(.workspace_id|tostring)] // empty)")});
         std::istringstream in(out);
@@ -193,6 +215,7 @@ std::set<int> wmOccupiedWorkspaces() {
 }
 
 int wmActiveWorkspace() {
+    if (wmKind() == Wm::Kde) return std::atoi(captureArgv({"bash", "-c", kdeJq(".current // 0")}).c_str());
     if (wmKind() == Wm::Niri)
         return std::atoi(captureArgv({"bash", "-c", "niri msg --json workspaces 2>/dev/null | jq -r '[.[] | select(.is_focused)][0].idx // 0'"}).c_str());
     if (wmKind() == Wm::Sway)
@@ -205,7 +228,15 @@ int wmActiveWorkspace() {
     return pos == std::string::npos ? 0 : std::atoi(j.c_str() + pos + 5);
 }
 
+// KDE only: a window goes to the task bar (the other compositors have no such state to ask for).
+void wmMinimizeWindow(const std::string& addr) {
+    if (wmKind() != Wm::Kde) return;
+    const std::string helper = kwinHelper();
+    runDetached({"python3", helper.c_str(), "minimize", addr.c_str()});
+}
+
 void wmFocusWindow(const std::string& addr) {
+    if (wmKind() == Wm::Kde) { const std::string helper = kwinHelper(); runDetached({"python3", helper.c_str(), "focus", addr.c_str()}); return; }
     if (wmKind() == Wm::Niri) { runDetached({"niri", "msg", "action", "focus-window", "--id", addr.c_str()}); return; }
     if (wmKind() == Wm::Sway) { const std::string c = "[con_id=" + addr + "] focus"; runDetached({"swaymsg", c.c_str()}); return; }
     if (wmKind() == Wm::Mango) { const std::string c = "client," + addr; runDetached({"mmsg", "dispatch", "focusid", c.c_str()}); return; }
@@ -214,6 +245,7 @@ void wmFocusWindow(const std::string& addr) {
 }
 
 void wmCloseWindow(const std::string& addr) {
+    if (wmKind() == Wm::Kde) { const std::string helper = kwinHelper(); runDetached({"python3", helper.c_str(), "close", addr.c_str()}); return; }
     if (wmKind() == Wm::Niri) { runDetached({"niri", "msg", "action", "close-window", "--id", addr.c_str()}); return; }
     if (wmKind() == Wm::Sway) { const std::string c = "[con_id=" + addr + "] kill"; runDetached({"swaymsg", c.c_str()}); return; }
     if (wmKind() == Wm::Mango) { const std::string c = "client," + addr; runDetached({"mmsg", "dispatch", "killclient", c.c_str()}); return; }
@@ -222,6 +254,7 @@ void wmCloseWindow(const std::string& addr) {
 }
 
 std::string wmKillWindowsCommand() {
+    if (wmKind() == Wm::Kde) return kdeJq(".windows[].pid") + " | xargs -r kill; sleep 0.4; ";
     if (wmKind() == Wm::Niri) return "niri msg --json windows 2>/dev/null | jq -r '.[].pid' | xargs -r kill; sleep 0.4; ";
     if (wmKind() == Wm::Sway) return swayJq("get_tree", "[wins[] | .w.pid] | unique[]") + " | xargs -r kill; sleep 0.4; ";
     if (wmKind() == Wm::Mango) return "mmsg get all-clients 2>/dev/null | jq -r '.clients[].pid' | xargs -r kill; sleep 0.4; ";
@@ -229,6 +262,7 @@ std::string wmKillWindowsCommand() {
 }
 
 std::string wmQuitCommand() {
+    if (wmKind() == Wm::Kde) return "qdbus6 org.kde.Shutdown /Shutdown org.kde.Shutdown.logout";
     if (wmKind() == Wm::Niri) return "niri msg action quit --skip-confirmation";
     if (wmKind() == Wm::Sway) return "swaymsg exit";
     if (wmKind() == Wm::Mango) return "mmsg dispatch quit";
@@ -237,6 +271,10 @@ std::string wmQuitCommand() {
 
 // Workspaces: the bar's numbers. Hyprland's ids; on niri the focused output's index; on MangoWC the focused monitor's tags.
 void focusWorkspace(int id) {
+    if (wmKind() == Wm::Kde) {
+        if (wmActiveWorkspace() != id) runDetached({"qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.setCurrentDesktop", std::to_string(id).c_str()});
+        return;
+    }
     if (wmKind() == Wm::Niri) { runDetached({"niri", "msg", "action", "focus-workspace", std::to_string(id).c_str()}); return; }
     if (wmKind() == Wm::Sway) {
         if (wmActiveWorkspace() != id) runDetached({"swaymsg", "workspace", "number", std::to_string(id).c_str()});
@@ -255,6 +293,12 @@ int wmWorkspaceCount();  // (defined below; focusWorkspaceRelative needs it)
 
 // The wheel over the workspaces of the bar: the next or the previous one.
 void focusWorkspaceRelative(int dir) {
+    if (wmKind() == Wm::Kde) {
+        const int count = wmWorkspaceCount();
+        if (count <= 0) return;
+        focusWorkspace((wmActiveWorkspace() - 1 + dir + count) % count + 1);
+        return;
+    }
     if (wmKind() == Wm::Niri) { runDetached({"niri", "msg", "action", dir > 0 ? "focus-workspace-down" : "focus-workspace-up"}); return; }
     if (wmKind() == Wm::Sway) { runDetached({"swaymsg", "workspace", dir > 0 ? "next" : "prev"}); return; }
     if (wmKind() == Wm::Mango) {
@@ -271,6 +315,7 @@ void focusWorkspaceRelative(int dir) {
 // niri's workspaces are dynamic: the ones that exist on the focused output (always one empty at the end). 0 on Hyprland (its count is
 // the configured one). MangoWC's tag_num is its configured count.
 int wmWorkspaceCount() {
+    if (wmKind() == Wm::Kde) return std::atoi(captureArgv({"bash", "-c", kdeJq(".count // 0")}).c_str());
     if (wmKind() == Wm::Mango)
         return std::atoi(captureArgv({"bash", "-c",
             "mmsg get all-monitors 2>/dev/null | jq -r '.monitors[] | select(.active) | .tag_num // 0' 2>/dev/null"}).c_str());
@@ -391,6 +436,9 @@ void wmSwitchKeyboard(const std::string& device, int idx) {
 }
 
 std::string wmFocusedOutputInfo() {
+    if (wmKind() == Wm::Kde)
+        return captureArgv({"bash", "-c", "n=$(qdbus6 org.kde.KWin /KWin org.kde.KWin.activeOutputName 2>/dev/null); kscreen-doctor -j 2>/dev/null"
+            " | jq -r --arg n \"$n\" '.outputs[] | select(.name == $n) | \"\\(.name) \\(.pos.x) \\(.pos.y)\"'"});
     if (wmKind() == Wm::Niri)
         return captureArgv({"bash", "-c", "niri msg --json focused-output 2>/dev/null | jq -r '[.name, (.logical.x|tostring), (.logical.y|tostring)] | join(\" \")'"});
     if (wmKind() == Wm::Sway)
@@ -415,6 +463,13 @@ struct WmEvents {
 };
 
 void wmClassifyEvent(const std::string& line, WmEvents& e, std::string& hyprActiveWindow) {
+    if (wmKind() == Wm::Kde) {  // scripts/kwin-watch.py prints the whole state after every change
+        if (line.rfind("{\"kde\":", 0) == 0) {
+            e.occupied = e.window = e.focus = e.reread = e.monitors = true;
+            e.covered = true;
+        }
+        return;
+    }
     if (wmKind() == Wm::Mango) {
         // `mmsg watch all-monitors` sends the whole state after every change: tags, the active client and the keyboard layout.
         if (line.rfind("{\"monitors\":", 0) == 0) {
@@ -505,6 +560,8 @@ void wmClassifyEvent(const std::string& line, WmEvents& e, std::string& hyprActi
 // compositor refuses the focus), so the shell finds the app's window itself and focuses it.
 
 std::string wmWindowsPidTsv() {
+    if (wmKind() == Wm::Kde)
+        return captureArgv({"bash", "-c", kdeJq(".windows[] | [.id, .cls, (.pid|tostring), (.rank|tostring), .title, .cls] | @tsv")});
     if (wmKind() == Wm::Niri) {
         return captureArgv({"bash", "-c", niriWindowsJq(std::string(kNiriFocusTime) +
             "sort_by(ts) | reverse | to_entries[] | .key as $r | .value as $w"

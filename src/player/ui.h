@@ -778,7 +778,7 @@ void drawSongMenu(cairo_t* cr, int W, int H) {
 
 void drawWindow(cairo_t* cr, int W, int H) {
     g.hits.clear();
-    cairo_rectangle(cr, 0, 0, W, H);  // (square: the compositor rounds the corners of its windows, Hyprland does it with its own radius)
+    winctl::windowPath(cr, W, H);
     src(cr, color("background"));
     cairo_fill(cr);
     // The logo: a Material shape with a music icon, and the name. (The header is laid out like the one of Fil3s: buttons of 44 at 16 from the top and the
@@ -791,8 +791,13 @@ void drawWindow(cairo_t* cr, int W, int H) {
     icon(cr, "music-notes", kEdge + 12, headMid - 12, 24, color("on_primary_container"));
     text(cr, "Play3r", kEdge + logo + 14, headMid - textHeight("Play3r", 26, true) / 2, 26, true, color("on_surface"));
     // The buttons of the corner.
-    const Rect close{W - headMargin - headBtn, headY, headBtn, headBtn}, open{close.x - headGap - headBtn, headY, headBtn, headBtn};
-    for (auto [r, id, ic] : {std::tuple<Rect, int, const char*>{open, BtnOpen, "folder-open"}, {close, BtnClose, "close-circle"}}) {
+    const Rect close{W - headMargin - headBtn, headY, headBtn, headBtn};
+    std::vector<std::tuple<Rect, int, const char*>> corner{{close, BtnClose, "close-circle"}};
+    double rx = close.x - headGap - headBtn;
+    winctl::buttons(rx, headBtn, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { corner.emplace_back(Rect{bx, headY, headBtn, headBtn}, id, ic); });
+    const Rect open{rx, headY, headBtn, headBtn};
+    corner.emplace_back(open, BtnOpen, "folder-open");
+    for (auto [r, id, ic] : corner) {
         const bool hov = hot(r, id);
         src(cr, id == BtnClose && hov ? color("error_container") : hov ? color("surface_container_highest") : color("surface_container_high"));
         cairo_arc(cr, r.x + 22, r.y + 22, 22, 0, 2 * M_PI);

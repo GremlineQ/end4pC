@@ -534,6 +534,7 @@ void drawHeader(cairo_t* cr, int W) {
     double rx = W - kPad - h;
     discButton(cr, {rx, y, h, h}, BtnClose, "close-circle", false, true);
     rx -= h + 6;
+    winctl::buttons(rx, h, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { discButton(cr, {bx, y, h, h}, id, ic); });
     discButton(cr, {rx, y, h, h}, BtnSettings, "settings", g.settingsOpen);
     rx -= h + 6;
     discButton(cr, {rx, y, h, h}, BtnSide, "history", g.sideOpen);
@@ -551,7 +552,7 @@ void drawToast(cairo_t* cr, int W, int H) {
 
 void drawWindow(cairo_t* cr, int W, int H) {
     g.hits.clear();
-    cairo_rectangle(cr, 0, 0, W, H);
+    winctl::windowPath(cr, W, H);
     src(cr, color("background"));
     cairo_fill(cr);
     drawHeader(cr, W);

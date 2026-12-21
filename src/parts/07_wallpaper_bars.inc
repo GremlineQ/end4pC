@@ -276,10 +276,13 @@ bool setMonitorWallpaper(App& app, const std::string& connector, const std::stri
     return true;
 }
 
+void kdeSyncDesktop(const std::string& mode, const std::string& image);  // (16_registry_ipc.inc)
+
 void changeWallpaper(App& app, const std::string& path) {
     const std::string old = app.wallpaper;
     const CollageSpec oldCollage = app.collageShown;
     app.wallpaper = path;
+    if (wmKind() == Wm::Kde) kdeSyncDesktop("wallpaper", path);
     transitionWallpaper(app, old, oldCollage, wallpaperTransitionKind(app));
 }
 
@@ -307,6 +310,7 @@ void attachBarScale(App& app, hidpi::SurfaceScale& s, wl_surface* surface) {
 void destroyBar(Bar& bar) {
     if (bar.app->dmenu.open() && bar.app->dmenu.connector == bar.connector) closeDesktopMenu(*bar.app);
     for (auto& st : bar.strips) destroyStrip(st);
+    for (auto& st : bar.joints) destroyStrip(st);
     for (auto& st : bar.rounds) destroyStrip(st);
     for (auto& st : bar.corners) destroyStrip(st);
     if (bar.app->hoverBar == &bar) bar.app->hoverBar = nullptr;
@@ -550,6 +554,7 @@ const zwlr_layer_surface_v1_listener kRoundListener = {onRoundConfigure, onCorne
 void redrawFrames(App& app) {
     for (auto& b : app.bars) {
         for (auto& st : b->strips) drawStrip(st, app);
+        for (auto& st : b->joints) drawStrip(st, app);
         for (auto& st : b->rounds) if (st.surface) drawRound(&st);
     }
 }
@@ -655,6 +660,7 @@ void applyFrame(Bar& bar) {
     bar.buffer = nullptr;
     bar.regionSegs.clear();
     for (auto& st : bar.strips) destroyStrip(st);
+    for (auto& st : bar.joints) destroyStrip(st);
     for (auto& st : bar.rounds) destroyStrip(st);
     for (auto& st : bar.corners) destroyStrip(st);
 
@@ -694,9 +700,33 @@ void applyFrame(Bar& bar) {
     if (side) zwlr_layer_surface_v1_set_size(bar.layerSurface, kSideBarW + bar.extra, 0);
     else zwlr_layer_surface_v1_set_size(bar.layerSurface, 0, kBarHeight + bar.extra);
     const std::string& style = app.cfg.barStyle;
+    // KWin does not chain the zones of the frame strips the way Hyprland does: the bar would run under the sides of the frame, so there
+    // it sits inside them by margin (and the joints below paint the frame beside it).
+    const int sideInset = wmKind() == Wm::Kde && !side ? f : 0;
     if (style == "float" || style == "island") {
         if (side) zwlr_layer_surface_v1_set_margin(bar.layerSurface, kBarGap, atBottom ? kBarGap : 0, kBarGap, atBottom ? 0 : kBarGap);
-        else zwlr_layer_surface_v1_set_margin(bar.layerSurface, atBottom ? 0 : kBarGap, kBarGap, atBottom ? kBarGap : 0, kBarGap);
+        else zwlr_layer_surface_v1_set_margin(bar.layerSurface, atBottom ? 0 : kBarGap, kBarGap + sideInset, atBottom ? kBarGap : 0, kBarGap + sideInset);
+    } else if (sideInset > 0) {
+        zwlr_layer_surface_v1_set_margin(bar.layerSurface, 0, sideInset, 0, sideInset);
+    }
+    if (sideInset > 0) {  // the frame colour in the gap between the bar and the sides of the frame, as tall as the bar
+        const uint32_t sideEdge[2] = {L, R};
+        for (int i = 0; i < 2; i++) {
+            Strip& jt = bar.joints[i];
+            jt.bar = &bar;
+            jt.surface = wl_compositor_create_surface(app.compositor);
+            app.layerGen++;
+            jt.layer = zwlr_layer_shell_v1_get_layer_surface(app.layerShell, jt.surface, bar.output, ZWLR_LAYER_SHELL_V1_LAYER_TOP, "end4pC-frame");
+            zwlr_layer_surface_v1_add_listener(jt.layer, &kStripListener, &jt);
+            zwlr_layer_surface_v1_set_anchor(jt.layer, (atBottom ? B : T) | sideEdge[i]);
+            zwlr_layer_surface_v1_set_size(jt.layer, f, barSpan(app));
+            zwlr_layer_surface_v1_set_exclusive_zone(jt.layer, -1);
+            zwlr_layer_surface_v1_set_margin(jt.layer, atBottom ? 0 : f, 0, atBottom ? f : 0, 0);
+            wl_region* none = wl_compositor_create_region(app.compositor);
+            wl_surface_set_input_region(jt.surface, none);
+            wl_region_destroy(none);
+            wl_surface_commit(jt.surface);
+        }
     }
     zwlr_layer_surface_v1_set_exclusive_zone(bar.layerSurface, barThickness(app));
     if (bar.extra > 0) {
@@ -949,8 +979,10 @@ void createBar(App& app, wl_output* output, uint32_t name) {
     for (const auto& o : app.outputs) if (o->name == name) bar->connector = o->connector;
     bar->wpSurface = wl_compositor_create_surface(app.compositor);
     hidpi::attach(bar->wpScale, bar->wpSurface, app.viewporter, app.fscaleMgr, [&app] { app.wallpaperScaleChanged = true; });
+    // (on KDE plasmashell keeps a desktop window of its own below, with its own right-click menu: the wallpaper sits above it)
+    const auto wallpaperLayer = wmKind() == Wm::Kde ? ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM : ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND;
     bar->wpLayer = zwlr_layer_shell_v1_get_layer_surface(
-        app.layerShell, bar->wpSurface, output, ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND, "end4pC-wallpaper");
+        app.layerShell, bar->wpSurface, output, wallpaperLayer, "end4pC-wallpaper");
     zwlr_layer_surface_v1_set_anchor(bar->wpLayer,
         ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
         ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);

@@ -1,0 +1,9 @@
+# KDE Plasma: what the shell needs to run as the desktop of a Plasma (Wayland) session. Installed when you pick KDE Plasma in the "Compositors" step.
+# Official repositories (Plasma itself, and the tools its helpers call: spectacle for screenshots, kscreen-doctor, qdbus6, PyGObject, gpu-screen-recorder).
+plasma-desktop
+xdg-desktop-portal-kde
+spectacle
+kscreen
+qt6-tools
+python-gobject
+gpu-screen-recorder

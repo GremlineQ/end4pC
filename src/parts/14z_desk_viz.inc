@@ -499,6 +499,16 @@ void deskVizClose(App& app, bool forget);
 void onDeskVizClosed(void* d, zwlr_layer_surface_v1*) { deskVizClose(*static_cast<App*>(d), false); }
 const zwlr_layer_surface_v1_listener kDeskVizListener = {onDeskVizConfigure, onDeskVizClosed};
 
+// KDE: the visualizer shares the bottom layer with the widgets, and the newest surface of a layer is the one in front: the open widgets
+// are made again after it, so they stay in front of it.
+void deskWidgetsToFront(App& app) {
+    for (DeskWidget* d : deskList(app)) {
+        if (!d->open() || d->full || d->drag) continue;
+        deskDropSurface(app, *d);
+        deskOpen(app, *d);
+    }
+}
+
 void deskVizOpen(App& app) {
     DeskViz& V = app.dv;
     if (V.surface || !app.compositor || !app.layerShell || !app.shm) return;
@@ -508,7 +518,9 @@ void deskVizOpen(App& app) {
     V.covered = false;
     V.surface = wl_compositor_create_surface(app.compositor);
     attachScale(app, V.scale, V.surface, [&app] { deskVizDraw(app); });
-    V.layer = zwlr_layer_shell_v1_get_layer_surface(app.layerShell, V.surface, V.output, ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND, "end4pC-desk-viz");
+    V.layer = zwlr_layer_shell_v1_get_layer_surface(app.layerShell, V.surface, V.output,
+        wmKind() == Wm::Kde ? ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM : ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND,  // (KDE: the wallpaper is in the bottom layer, see createBar)
+        "end4pC-desk-viz");
     zwlr_layer_surface_v1_set_exclusive_zone(V.layer, 0);
     zwlr_layer_surface_v1_set_keyboard_interactivity(V.layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     zwlr_layer_surface_v1_add_listener(V.layer, &kDeskVizListener, &app);
@@ -517,6 +529,7 @@ void deskVizOpen(App& app) {
     V.sig.clear();
     deskVizCheckCovered(app);
     syncCava(app);
+    if (wmKind() == Wm::Kde) deskWidgetsToFront(app);
 }
 
 void deskVizClose(App& app, bool forget) {

@@ -150,13 +150,32 @@ def write_sequences(term):
     write_open_terminals(seq)
 
 
+def terminal_numbers():
+    """The pseudo-terminals that are the controlling terminal of one of our processes: a shell sits behind each open terminal window. A pty that
+    only a daemon holds (KDE's kded6 keeps one to show `wall` messages) has no such process, and would turn the escape sequences into a notification."""
+    numbers = set()
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % pid) as f:
+                fields = f.read().rsplit(")", 1)[1].split()
+            tty = int(fields[4])  # tty_nr, the 7th field of stat (the 5th after the command name)
+        except (OSError, ValueError, IndexError):
+            continue
+        if (tty >> 8) & 0xFFF == 136:  # the major number of the unix98 ptys
+            numbers.add((tty & 0xFF) | ((tty >> 12) & 0xFFF00))
+    return numbers
+
+
 def write_open_terminals(seq):
     """Writes escape sequences to the terminals that are open now (only ours, and never waiting for one that does not read)."""
     try:
         pts = os.path.join("/dev", "pts")
+        terminals = terminal_numbers()
         for name in os.listdir(pts):
             path = os.path.join(pts, name)
-            if name.isdigit() and os.stat(path).st_uid == os.getuid():
+            if name.isdigit() and int(name) in terminals and os.stat(path).st_uid == os.getuid():
                 try:
                     fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
                     try:
@@ -181,6 +200,8 @@ def apply_kitty(p, dark, theme=""):
                  (234, "on_secondary"), (235, "on_secondary_container"), (236, "on_tertiary"), (237, "on_tertiary_container"),
                  (238, "on_error"), (239, "on_error_container"), (240, "on_primary"), (243, "primary"), (244, "error"), (245, "outline_variant")]:
         lines.append("color%-3d              %s" % (n, p[k]))
+    if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", ""):  # (KWin blurs what is behind a translucent kitty when it asks for it; Hyprland does it with its own rules)
+        lines += ["", "# KDE Plasma: kitty asks KWin to blur what is behind its translucent background (background_opacity)", "background_blur 1"]
     os.makedirs(os.path.dirname(KITTY_THEME), exist_ok=True)
     with open(KITTY_THEME, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

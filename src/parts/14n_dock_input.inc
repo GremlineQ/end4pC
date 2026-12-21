@@ -176,6 +176,13 @@ void dockLeave(App& app) {
 
 void dockFocus(const std::string& addr) { wmFocusWindow(addr); }
 
+// A click on the icon of the app that is in front: on KDE its only window is minimized (the click of a task bar); true when it was.
+bool dockMinimizeActive(const DockItem& it) {
+    if (wmKind() != Wm::Kde || !it.focused || it.addresses.size() != 1) return false;
+    wmMinimizeWindow(it.addresses[0]);
+    return true;
+}
+
 void dockLaunch(const DockItem& it) {
     // An id that came from an entry goes with its ".desktop": org.telegram.desktop alone is taken for the file extension.
     const std::string target = it.entryId.empty() ? it.key : it.entryId + ".desktop";
@@ -207,6 +214,7 @@ void dockActivate(App& app, int idx) {
         return;
     }
     if (it.addresses.empty()) { dockLaunch(it); return; }
+    if (dockMinimizeActive(it)) return;
     const bool next = it.focused && it.addresses.size() > 1;
     dockFocus(next ? it.addresses[1] : it.addresses[0]);
 }

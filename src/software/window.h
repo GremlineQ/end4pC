@@ -749,6 +749,8 @@ void onClick(uint32_t button) {
     if (button != 0x110) return;
     setHoverImpl();  // (what is under the pointer now, not what was there at the last motion: a click can come right after the window gets the pointer)
     const int id = g.hoverId, arg = g.hoverArg;
+    if (id == BtnMinimize) { winctl::minimize(g.toplevel); return; }
+    if (id == BtnMaximize) { winctl::toggleMaximize(g.toplevel); return; }
     if (g.transactionOpen) {
         if (id == TransactionDetails) g.transactionDetails = !g.transactionDetails;
         else if (id == TransactionClose && !g.jobRunning) g.transactionOpen = false;
@@ -923,7 +925,8 @@ void onWmPing(void*, xdg_wm_base* wm, uint32_t serial) { xdg_wm_base_pong(wm, se
 const xdg_wm_base_listener kWmListener = {onWmPing};
 void onXdgConfigure(void*, xdg_surface* s, uint32_t serial) { xdg_surface_ack_configure(s, serial); g.configured = true; g.dirty = true; }
 const xdg_surface_listener kXdgSurfaceListener = {onXdgConfigure};
-void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array*) {
+void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array* states) {
+    winctl::track(states);
     if (w > 0 && h > 0) {
         const int width = std::max(kMinW, w), height = std::max(kMinH, h);
         if (width != g.width || height != g.height) g.slide.reset();

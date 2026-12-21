@@ -1099,7 +1099,7 @@ void drawTabPage(cairo_t* cr, int width, int height) {
 
 void drawWindow(cairo_t* cr, int W, int H) {
     g.hits.clear();
-    cairo_rectangle(cr, 0, 0, W, H);
+    winctl::windowPath(cr, W, H);
     src(cr, color("background"));
     cairo_fill(cr);
     // the header: the mark and the name at the left, the search in the middle, help and close at the right
@@ -1110,9 +1110,11 @@ void drawWindow(cairo_t* cr, int W, int H) {
     icon(cr, "bag-smile", kPad + 10, y + 10, 24, color("on_primary_container"));
     text(cr, "Softwar3", kPad + h + 10, y + (h - textHeight("Softwar3", 20, true)) / 2, 20, true, color("on_surface"));
     discButton(cr, {W - kPad - h, y, h, h}, BtnClose, "close-circle");
-    discButton(cr, {W - kPad - 2 * h - 6, y, h, h}, BtnHelp, "question-circle");
+    double rx = W - kPad - 2 * h - 6;
+    winctl::buttons(rx, h, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { discButton(cr, {bx, y, h, h}, id, ic); });
+    discButton(cr, {rx, y, h, h}, BtnHelp, "question-circle");
     {  // the settings: a gear that is lit while its page is open
-        const Rect b{W - kPad - 3 * h - 12, y, h, h};
+        const Rect b{rx - 6 - h, y, h, h};
         const bool hov = hot(b, BtnSettings), on = g.tab == Tab::Settings;
         const Color bg = color(on ? "secondary_container" : "surface_container_high"), fg = color(on ? "on_secondary_container" : "on_surface");
         src(cr, hov ? mix(fg, bg, 0.12) : bg);

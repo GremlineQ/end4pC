@@ -55,6 +55,7 @@
 #include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "model.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -78,7 +79,7 @@ enum class Selection { Browse, Text, Area };
 enum class PageColor { Light, Invert, InvertLuma, Grayscale };
 enum class Menu { None, File, Recent, Modes, View, Select, Color };
 
-enum Id { None, BtnClose, BtnSide, BtnFind, BtnRotate, BtnInvert, BtnZoomIn, BtnZoomOut, ZoomChip, PageChip, Pages, Thumb, OutlineRow, TabBtn, FindPrev, FindNext, FindCase,
+enum Id { None, BtnClose, BtnMinimize, BtnMaximize, BtnSide, BtnFind, BtnRotate, BtnInvert, BtnZoomIn, BtnZoomOut, ZoomChip, PageChip, Pages, Thumb, OutlineRow, TabBtn, FindPrev, FindNext, FindCase,
           FindClose, FieldBox, DlgOk, DlgCancel, Scrim, ScrollTrack, FullBtn, BtnFile, BtnModes, MenuItem };
 struct Hit { Rect r; int id, arg; };
 

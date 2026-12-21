@@ -616,7 +616,7 @@ void runDetached(std::initializer_list<const char*> args) { runDetachedArgs(std:
 
 // ------------------------------------------------------------- compositor: which one runs, and Hyprland's command socket
 
-enum class Wm { None, Hyprland, Niri, Sway, Mango };
+enum class Wm { None, Hyprland, Niri, Sway, Mango, Kde };
 
 Wm wmKind() {
     static const Wm kind = [] {
@@ -628,6 +628,8 @@ Wm wmKind() {
         if (swaySock && *swaySock) return Wm::Sway;
         const char* mangoSock = std::getenv("MANGO_INSTANCE_SIGNATURE");  // MangoWC's IPC socket
         if (mangoSock && *mangoSock) return Wm::Mango;
+        const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");  // KDE Plasma (KWin): last, the others set their own variable
+        if (desktop && std::string(desktop).find("KDE") != std::string::npos) return Wm::Kde;
         return Wm::None;
     }();
     return kind;

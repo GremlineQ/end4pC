@@ -1,0 +1,7 @@
+# KDE Plasma: what the shell needs to run as the desktop of a Plasma (Wayland) session (Void repositories). gpu-screen-recorder may be missing: recording then does not work.
+kde-plasma
+xdg-desktop-portal-kde
+spectacle
+kscreen
+qt6-tools
+python3-gobject

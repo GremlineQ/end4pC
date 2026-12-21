@@ -49,6 +49,9 @@ The build looks for the protocol XML files in `/usr/share/wayland-protocols` and
 | Updates counter | `pacman-contrib` (`checkupdates`), `paru` or `yay`, `flatpak` |
 | Score (Tools) | `python` (standard library only), `wl-clipboard` (to copy a booking code) |
 
+> [!NOTE]
+> **KDE Plasma:** the shell can run in a Plasma (Wayland) session. It asks once before taking the desktop (panel, shortcuts, notifications, polkit agent), keeps backups, and `end4pC kde disable` undoes it. Everything about it, including the extra packages: [kde/README.md](../kde/README.md).
+
 > [!IMPORTANT]
 > Stop any other bar, notification daemon or wallpaper tool first (waybar, mako, swaync, swww, Quickshell...). end4pC owns the notification service, the tray and the wallpaper. Do not run another polkit agent (polkit-kde, polkit-gnome, hyprpolkitagent...) at the same time: only one can be registered per session.
 

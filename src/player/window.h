@@ -207,6 +207,8 @@ void onClick() {
             if (g.hoverArg >= 0 && g.hoverArg < static_cast<int>(g.playlists.size())) deletePlaylist(g.playlists[static_cast<size_t>(g.hoverArg)].path);
             break;
         case BtnClose: g.running = false; break;
+        case BtnMinimize: winctl::minimize(g.toplevel); break;
+        case BtnMaximize: winctl::toggleMaximize(g.toplevel); break;
         case BtnOpen: chooseFolder(); break;
         case BtnLyricStyle: g.styleMenu = true; g.dirty = true; break;
         case TabLyrics: setTab(0); g.dirty = true; break;
@@ -378,7 +380,8 @@ void onWmPing(void*, xdg_wm_base* wm, uint32_t serial) { xdg_wm_base_pong(wm, se
 const xdg_wm_base_listener kWmListener = {onWmPing};
 void onXdgConfigure(void*, xdg_surface* s, uint32_t serial) { xdg_surface_ack_configure(s, serial); g.configured = true; g.dirty = true; }
 const xdg_surface_listener kXdgSurfaceListener = {onXdgConfigure};
-void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array*) {
+void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array* states) {
+    winctl::track(states);
     if (w > 0 && h > 0) { g.width = std::max(kMinW, w); g.height = std::max(kMinH, h); }
     g.dirty = true;
 }

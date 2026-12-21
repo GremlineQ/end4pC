@@ -84,6 +84,7 @@ void drawControls(cairo_t* cr, int W, int H, bool overVideo) {
     double rx = W - kPad - 44;
     flatButton(cr, {rx, y, 44, 44}, BtnClose, "close-circle", ink);
     rx -= 50;
+    winctl::buttons(rx, 44, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { flatButton(cr, {bx, y, 44, 44}, id, ic, ink); });
     flatButton(cr, {rx, y, 44, 44}, BtnOpen, "folder-open", ink);
     rx -= 8;
     if (g.loaded && rx - x > 80) text(cr, titleOfFile(), x, y + (44 - 20) / 2, 16, true, ink, 1, rx - x, 1);
@@ -157,9 +158,10 @@ void drawControls(cairo_t* cr, int W, int H, bool overVideo) {
 
 void drawWindow(cairo_t* cr, int W, int H, cairo_surface_t* video) {
     g.hits.clear();
-    cairo_rectangle(cr, 0, 0, W, H);
+    winctl::windowPath(cr, W, H);
     src(cr, g.loaded && g.hasVideo ? Color{0, 0, 0} : color("background"));
-    cairo_fill(cr);
+    cairo_fill_preserve(cr);
+    cairo_clip(cr);  // (the video frame stays inside the rounded corners)
     const bool overVideo = g.loaded && g.hasVideo && video;
     hot({0, 0, double(W), double(H)}, Canvas);
     if (overVideo) {

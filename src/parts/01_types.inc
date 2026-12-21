@@ -106,6 +106,7 @@ struct Bar {
     uint32_t shW = 0, shH = 0;
     std::string shSig;
     Strip strips[4];
+    Strip joints[2];  // KDE only: the frame colour beside the ends of the bar (see applyFrame)
     Strip rounds[4];
     std::string roundApplied;
     Strip corners[4];
@@ -307,9 +308,9 @@ struct Config {
     int networkSpeed = 0;
     int networkAlways = 0;
     int centeredWallpaper = 0;
-    std::string centeredWallpaperShape = "Cookie7Sided";
-    int centeredWallpaperSize = 400;
-    std::string centeredWallpaperColor = "primary_container";
+    std::string centeredWallpaperShape = "Bun";
+    int centeredWallpaperSize = 800;
+    std::string centeredWallpaperColor = "outline_variant";
     int collage = 0;
     int collageGap = 30;
     int collageMargin = 30;
@@ -317,27 +318,27 @@ struct Config {
     int collageBlur = 50;
     int collagePrimary = 1;
     std::string collageTree = kCollageDefaultTree;
-    int lockOnStart = 0;
+    int lockOnStart = 1;
     int unlockKeyring = 1;
     int lockPlayer = 1;  // the lock screen shows what is playing, with its controls
-    int lockStatusIcons = 1;  // the lock screen shows the network, volume and battery beside the power button
+    int lockStatusIcons = 0;  // the lock screen shows the network, volume and battery beside the power button
     std::string lockScreens;
     int lockVideo = 0;             // the lock screen plays the video wallpaper (end4pC-lock decodes it with ffmpeg)
     int videoPauseFullscreen = 1;  // the video wallpaper stops under a fullscreen window
     int videoPauseBattery = 1;     // ...and while the laptop runs on battery
     std::string frameColor = "black";
     int barFollowsFrame = 0;
-    int fakeRounding = 0;
-    int fakeRoundingSize = 0;
-    int islandRounding = 34;
-    int notchWidth = 0;
-    int barOpacity = 80;
+    int fakeRounding = 2;
+    int fakeRoundingSize = 24;
+    int islandRounding = 50;
+    int notchWidth = 85;
+    int barOpacity = 75;
     int updatesEnable = 1;
-    int updatesAur = 0;
-    int updatesFlatpak = 0;
+    int updatesAur = 1;
+    int updatesFlatpak = 1;
     int updatesInterval = 60;
-    int updatesMinShow = 0;  // the bar shows the updates widget from this many pending updates (0: always)
-    std::string cornerTL = "none", cornerTR = "controlcenter", cornerBL = "media", cornerBR = "wallpapers";
+    int updatesMinShow = 100;  // the bar shows the updates widget from this many pending updates (0: always)
+    std::string cornerTL = "tasks", cornerTR = "controlcenter", cornerBL = "media", cornerBR = "wallpapers";
     std::string hotCornerActions;
     std::string_view cornerAction(int corner, std::string_view screen = {}) const {
         const auto action = hotcorners::overrideAction(hotCornerActions, screen, hotcorners::keys[corner]);
@@ -347,24 +348,24 @@ struct Config {
     bool cornerHighlighted(int corner, std::string_view screen = {}) const {
         return hotCornerVisible && cornerAction(corner, screen) != "none";
     }
-    int dividerSpacing = 0;
+    int dividerSpacing = 1;
     int barShadow = 0;
     std::string islandView = "media";
-    int dynamicIsland = 0;
-    std::string lockAnimation = "none";  // none | split_h | split_v | shape | zoom
+    int dynamicIsland = 1;
+    std::string lockAnimation = "split_h";  // none | split_h | split_v | shape | zoom
     std::string lockAnimationPace = "snappy";
     std::string groupStyle = "free";  // free | transparent | pills | separated (see hasGroupCell)
-    int groupSpacing = 2;  // px between the cells of the group styles (2 to 6)
+    int groupSpacing = 3;  // px between the cells of the group styles (2 to 6)
     std::string groupColor = "surface_container_high";
-    std::string groupFree = "island";  // comma separated modules that keep their own look and get no group cell
+    std::string groupFree = "";  // comma separated modules that keep their own look and get no group cell
     int islandClick = 0;  // 1: the island opens on a click instead of on hover
     int barSpacing = 4;
     int sideBarSpacing = 4;
     int animEnabled = 1;
-    int animSpeed = 100;
+    int animSpeed = 120;
     std::string animStyle = "boing";
     int hotCorners = 1;
-    int hotCornerWidth = 6, hotCornerHeight = 6, hotCornerVisible = 0, hotCornerHover = 0;  // the size of the corner regions, drawing them, and acting when the pointer enters (no click)
+    int hotCornerWidth = 18, hotCornerHeight = 18, hotCornerVisible = 0, hotCornerHover = 0;  // the size of the corner regions, drawing them, and acting when the pointer enters (no click)
     std::string notificationPosition = "top_right";
     std::string notificationPanelPosition = "widget";
     std::string controlCenterShortcutPosition = "end";  // where the control center opens from a key bind: end (right), start (left) or widget (under the avatar)
@@ -377,57 +378,57 @@ struct Config {
     std::string mediaClickPopupPosition = "widget";
     int privacyAlways = 0, privacyMic = 1, privacyCam = 1, privacyScreen = 1;  // privacy indicators: show them even when idle; which of the three to watch
     std::string overviewPlacement = "retile";
-    std::string overviewPosition = "top";  // the overview strip: top, bottom, left or right
-    std::string switcherStyle = "grid";   // Alt + Tab: "grid" of cards, or a "row" across the middle
+    std::string overviewPosition = "bottom";  // the overview strip: top, bottom, left or right
+    std::string switcherStyle = "row";   // Alt + Tab: "grid" of cards, or a "row" across the middle
     int overviewLauncher = 0;            // the overview also opens the launcher (and closes with it)
     int overviewBackground = 1;
-    int overviewLive = 1;                // the overview shows live windows (0: a box with the app icon)
-    std::string overviewIcon = "right";  // where the app icon sits on a window of the overview: left, center or right
+    int overviewLive = 0;                // the overview shows live windows (0: a box with the app icon)
+    std::string overviewIcon = "center";  // where the app icon sits on a window of the overview: left, center or right
     int conflictCheck = 1;  // 1: at the first start of a session, look for programs that conflict with the shell
     int notificationAppIcons = 0;  // 1: a notification without a picture shows its app's icon instead of a symbol
-    std::string osdPosition = "right";
+    std::string osdPosition = "bottom";
     std::string volumeOsdPosition = "default";
     int osdTimeout = 2000;
     std::string barScreens;
     std::string widgetScreen;
     std::string barPosition = "top";
-    std::string barStyle = "panel";
-    std::vector<std::string> layoutLeft = {"media"};
-    std::vector<std::string> layoutCenter = {"workspaces"};
-    std::vector<std::string> layoutRight = {"quickactions", "network", "volume", "battery", "clock", "notifications", "settings"};
+    std::string barStyle = "hug";
+    std::vector<std::string> layoutLeft = {"launcher", "workspaces", "systray"};
+    std::vector<std::string> layoutCenter = {"visualizer", "media", "visualizer"};
+    std::vector<std::string> layoutRight = {"quickactions", "network", "drives", "volume", "updates", "battery", "clock", "notifications", "tools", "power"};
     std::vector<std::string> sideLeft = {"avatar", "workspaces"};
     std::vector<std::string> sideCenter = {};
-    std::vector<std::string> sideRight = {"systray", "battery", "notifications", "settings", "clock"};
-    std::string workspaceNumbers = "normal";
-    std::string workspaceStyle = "icons";
-    std::string specialWorkspaceIndicator = "focus";
+    std::vector<std::string> sideRight = {"battery", "notifications", "tools", "settings", "clock"};
+    std::string workspaceNumbers = "han";
+    std::string workspaceStyle = "m3";
+    std::string specialWorkspaceIndicator = "overlay";
     std::string specialWorkspacePlacement = "after";
-    std::string colorScheme = "scheme-neutral";
+    std::string colorScheme = "scheme-smart";
     std::string colorMode = "dark";
     std::string wallpaperDir = "~/Pictures/Wallpapers";
     std::string videoDir = "~/Pictures/Videos";  // where the selector looks for video wallpapers (mpvpaper)
-    std::string wallpaperTransition = "fade";
+    std::string wallpaperTransition = "slide";
     std::string selectorFolders = "sidebar";  // where the wallpaper selector shows the folders: sidebar, or tiles of the grid (first / last)
-    int wallpaperTransitionMs = 700;
+    int wallpaperTransitionMs = 250;
     int renderOptimizations = 0;
     int perMonitorWallpapers = 0;
     std::string wallpaperPrimaryMonitor;
     int wallpaperAuto = 0;
     int wallpaperAutoFavs = 0;
     int wallpaperAutoMin = 30;
-    std::string worldClocks = "America/New_York,Europe/Madrid,Asia/Tokyo";
+    std::string worldClocks = "Australia/Sydney,Asia/Tokyo,Europe/London,America/New_York";
     std::string terminal = "kitty";
     std::string weatherCity;
     std::string scoreSite;  // web address of that betting site (for the booking code), like https://example.com
     std::string scoreOdds;  // Altenar integration name of the betting site whose odds the Score page uses (empty: the model's own prices)
     int clock24 = 1;
     std::string language;
-    std::string sideWidgetStyles;
-    std::string widgetStyles;
-    std::string barClock = "pill";
+    std::string sideWidgetStyles = "tools=plain,network=badge,power=plain,launcher=plain,activewindow=plain,weather=plain,resources=filled,keyboard=plain,media=m3,clock=pill,avatar=plain,notifications=plain,workspaces=icons";
+    std::string widgetStyles = "activewindow=plain,keyboard=plain,network=plain,settings=pill,battery=m3,avatar=plain,quickactions=plain,power=outline,tools=m3soft,notifications=m3filled,launcher=pill,media=plain,weather=temp,aiusage=plain,updates=square,volume=plain,visualizer=reflect";
+    std::string barClock = "outline";
     int clockDate = 1;
-    int templateGtk = 0, templateKde = 0;
-    int templateKitty = 0, templateFoot = 0;
+    int templateGtk = 1, templateKde = 1;
+    int templateKitty = 1, templateFoot = 0;
     int batteryPercent = 1;
     int workspaceApps = 0;
     int volumeMax = 100;
@@ -437,15 +438,15 @@ struct Config {
     int batteryNotify = 1;
     int resCpu = 1;
     int resRam = 1;
-    int resTemp = 0;
+    int resTemp = 1;
     int resDisk = 0;
     int resSwap = 0;
-    int resValue = 0;
+    int resValue = 1;
     int resInterval = 3000;
     int resWarnMem = 95;
     int resWarnSwap = 85;
     int resWarnCpu = 90;
-    std::string dividerStyle = "line";
+    std::string dividerStyle = "dot";
     std::string groupLooks;  // the looks picked from the popups of the bar in the Separated group style: "<widget>=<look>,..." (a widget without one keeps the look the group style gives it)
     std::string dividerLooks;  // what some dividers of the bar look like on their own, by their order in the bar: "<n>:<line|dot|space|slash|backslash|->:<spacing|->,..." (a "-" follows the bar's)
     int aiClaude = 1, aiCodex = 1;
@@ -455,8 +456,8 @@ struct Config {
     std::string aiCodexResetFormat = "countdown";
     std::string aiCodexDateFormat = "dmy";
     int aiTokenLimit = 1000;
-    std::string resStyle = "filled";
-    int weatherTheme = 0;
+    std::string resStyle = "text";
+    int weatherTheme = 1;
     int weatherInterval = 10;
     std::string weatherUnit = "celsius";
     std::string prefixes[9] = {"/", ">", ";", ":", "=", "$", "?", "<", "."};
@@ -469,7 +470,7 @@ struct Config {
     std::string fontFamily;
     std::string iconStyle = "broken";
     int materialIcons = 0;
-    int iconScale = 100;
+    int iconScale = 90;
     int fontWeightText = 450, fontWeightTitle = 550;  // wght of a variable font: normal text and bold/titles (Settings > Appearance > Font & Icons)
     int launcherFiles = 0;  // the launcher also searches files (off by default)
     std::string avatarPath;
@@ -488,7 +489,7 @@ struct Config {
     std::string borderActive = "primary", borderInactive = "outline_variant";
     int borderActiveOpacity = 47, borderInactiveOpacity = 20;
     int trayPinDefault = 0;
-    int trayTint = 0;
+    int trayTint = 1;
     std::vector<std::string> trayExceptions;
     int barBackground = 1;
     int systray = 0;
@@ -500,41 +501,41 @@ struct Config {
     int recordEditorCompatible = 0;
     int recordDesktop = 0;
     int recordAudio = 0;
-    int cookieSides = 14, cookieTime = 1;
-    std::string cookieDial = "full", cookieHour = "fill", cookieMinute = "medium", cookieSecond = "hide", cookieDate = "bubble";
+    int cookieSides = 13, cookieTime = 0;
+    std::string cookieDial = "numbers", cookieHour = "hollow", cookieMinute = "medium", cookieSecond = "hide", cookieDate = "bubble";
     std::string clockDaily = "badge";
     std::string clockPixel = "horizontal";
-    std::string clockStyle = "cookie";
+    std::string clockStyle = "digital";
     int calendarMonday = 1;
     int widgetGap = 12;
     int widgetGrid = 0;  // desktop widgets land on multiples of this many pixels (0: no grid)
     // the desktop visualizer (14z_desk_viz.inc)
-    std::string deskVizStyle = "bars", deskVizPos = "bottom", deskVizColor = "gradient";
-    int deskVizSize = 220, deskVizBars = 48, visualizerFps = 60;
+    std::string deskVizStyle = "winamp", deskVizPos = "bottom", deskVizColor = "gradient";
+    int deskVizSize = 300, deskVizBars = 96, visualizerFps = 30;
     // the text widget of the desktop (14zb_text_widget.inc)
     std::string customTextFontName, customTextFont = "Display", customTextColor = "on_surface", customTextAlign = "center";
-    int customTextFit = 1, customTextSize = 56, customTextBold = 0, customTextItalic = 0, customTextShadow = 1;
+    int customTextFit = 1, customTextSize = 56, customTextBold = 1, customTextItalic = 1, customTextShadow = 1;
     int widgetShadow = 1;
-    int widgetsLocked = 0;
-    int keepAwake = 0;
+    int widgetsLocked = 1;
+    int keepAwake = 1;
     std::string uiBackground = "themed";
     int dock = 0;
     std::string dockPinned = "kitty,firefox,org.kde.dolphin";
-    int dockIconSize = 44;
-    int dockMagnify = 1;
+    int dockIconSize = 34;
+    int dockMagnify = 0;
     int dockMagnification = 140;
     int dockHug = 0;
-    int dockSpacing = 6;
-    int dockRounding = 40;
-    int dockFollowsFrame = 0;  // the dock card is painted in the color of the screen frame
-    int dockBackground = 1;
+    int dockSpacing = 12;
+    int dockRounding = 20;
+    int dockFollowsFrame = 1;  // the dock card is painted in the color of the screen frame
+    int dockBackground = 0;
     int dockBorder = 0;
     std::string dockPosition = "bottom";
     std::string dockScreen;
-    std::string dockBorderColor = "primary";
-    int dockLauncher = 0;
-    int dockMedia = 0;
-    int dockPin = 0;
+    std::string dockBorderColor = "outline_variant";
+    int dockLauncher = 1;
+    int dockMedia = 1;
+    int dockPin = 1;
     int dockAutoHide = 0;
 };
 
@@ -1587,7 +1588,8 @@ struct CfState {  // the card that lists the programs that conflict with the she
     hidpi::SurfaceScale scale;
     zwlr_layer_surface_v1* layer = nullptr;
     bool configured = false;
-    int hover = -1;  // 100 not now / 101 never ask / 102 close them
+    int hover = -1;  // 100 not now / 101 never ask / 102 close them (KDE: 102 is "use it")
+    bool kde = false;  // KDE Plasma: the same card asks once whether the shell may be the desktop (no list of programs)
     std::vector<CfItem> items;
 };
 struct FqWin { std::string address, cls, title; int pid = 0, ws = 0; };

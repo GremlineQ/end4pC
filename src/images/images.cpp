@@ -43,6 +43,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "model.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -57,7 +58,7 @@ constexpr int kDefaultW = 1100, kDefaultH = 760, kMinW = 640, kMinH = 440;
 constexpr double kPad = 16, kRadius = 28, kHead = 44;
 constexpr double kMaxPixels = 100e6;  // a picture bigger than this is not opened (4 bytes per pixel in memory)
 
-enum Id { None, BtnOpen, BtnPrev, BtnNext, BtnEdit, BtnRotate, BtnCopy, BtnTrash, BtnSave, BtnClose, Canvas, NavLeft, NavRight, ZoomChip, ToolBtn, ColorBtn, WidthBtn, BtnUndo, BtnRedo,
+enum Id { None, BtnOpen, BtnPrev, BtnNext, BtnEdit, BtnRotate, BtnCopy, BtnTrash, BtnSave, BtnClose, BtnMinimize, BtnMaximize, Canvas, NavLeft, NavRight, ZoomChip, ToolBtn, ColorBtn, WidthBtn, BtnUndo, BtnRedo,
           BtnFlip, AnimBtn, DlgSave, DlgDiscard, DlgCancel, Scrim };
 struct Hit { Rect r; int id, arg; };
 enum class After { Nothing, Quit, Load };

@@ -50,6 +50,7 @@
 #include "displaymap.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
+#include "gui/winctl.h"
 #include "hidpi.h"
 
 static cairo_t* mkcr(cairo_surface_t* s) {
@@ -838,6 +839,7 @@ struct App {
     bool inside = false;
     int hoverSide = -1;
     bool hoverClose = false;
+    int hoverWin = 0;  // 1 maximize, 2 minimize: the KDE-only header buttons
     int hoverHit = -1;
     std::vector<Hit> hits;
     int dragHit = -1;
@@ -4735,6 +4737,12 @@ void drawDragGhost(cairo_t* cr) {
 }
 
 Rect closeRect() { return {kMargin + kSideW + kGap + cardW() - 20 - 40, kMargin + 20, 40, 40}; }
+// The KDE-only buttons sit left of the close disc: k 0 is maximize, k 1 minimize.
+Rect winRect(int k) { const Rect c = closeRect(); return {c.x - (k + 1) * (c.w + winctl::kGap), c.y, c.w, c.h}; }
+int winHit(double x, double y) {
+    if (!winctl::wanted()) return 0;
+    return winRect(0).contains(x, y) ? 1 : winRect(1).contains(x, y) ? 2 : 0;
+}
 
 int profilePage();
 std::vector<Rect> sideRects() {
@@ -4914,9 +4922,9 @@ bool searchResultsShown() { return g.searchOpen && !g.searchQ.empty(); }
 double searchT() { return std::max(0.0, springValue("search", g.searchOpen ? 1.0 : 0.0)); }
 Rect searchRect() {
     const Rect c = closeRect();
-    const double room = cardW() - 2 * kPadX - 40 - kSearchGap - 230;
+    const double room = cardW() - 2 * kPadX - 40 - winctl::reserved(40) - kSearchGap - 230;
     const double w = 40 + (std::min(kSearchW, std::max(180.0, room)) - 40) * std::min(1.05, searchT());
-    return {c.x - kSearchGap - w, c.y, w, 40};
+    return {c.x - winctl::reserved(c.w) - kSearchGap - w, c.y, w, 40};
 }
 Rect searchClearRect() { const Rect s = searchRect(); return {s.x + s.w - 38, s.y + 2, 36, 36}; }
 void searchOpenNow() {
@@ -5109,7 +5117,7 @@ void render() {
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    rrect(cr, 0, 0, W, H, 36);
+    rrect(cr, 0, 0, W, H, winctl::cornerRadius(36));
     src(cr, g.color("background"));
     cairo_fill(cr);
 
@@ -5251,6 +5259,14 @@ void render() {
         src(cr, g.hoverClose ? mix(g.color("error"), g.color("surface_container_highest"), 0.3) : g.color("surface_container_highest"));
         cairo_fill(cr);
         icon(cr, "close-circle", c.x + 9, c.y + 9, 22, g.hoverClose ? g.color("error") : g.color("on_surface_variant"));
+        double rx = winRect(0).x;
+        winctl::buttons(rx, c.w, 2, 1, [&](double bx, int id, const char* ic) {
+            cairo_new_sub_path(cr);
+            cairo_arc(cr, bx + c.w / 2, c.y + c.h / 2, c.w / 2, 0, 2 * M_PI);
+            src(cr, g.hoverWin == (id == 1 ? 1 : 2) ? mix(g.color("primary"), g.color("surface_container_highest"), 0.25) : g.color("surface_container_highest"));
+            cairo_fill(cr);
+            icon(cr, ic, bx + 9, c.y + 9, 22, g.hoverWin == (id == 1 ? 1 : 2) ? g.color("primary") : g.color("on_surface_variant"));
+        });
     }
     drawSearchPill(cr);
     cairo_destroy(cr);
@@ -5274,7 +5290,7 @@ void updateCursor() {
     if (!g.cursorDev) g.cursorDev = wp_cursor_shape_manager_v1_get_pointer(g.cursorMgr, g.pointer);
     int shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
     if ((g.drag.on && g.drag.moved) || (g_mapDrag.on && g_mapDrag.moved)) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING;
-    else if (g.hoverSide >= 0 || g.hoverClose || g.hoverSearch || g.hoverResult) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
+    else if (g.hoverSide >= 0 || g.hoverClose || g.hoverWin || g.hoverSearch || g.hoverResult) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
     else if (g.hoverHit >= 0 && g.hoverHit < static_cast<int>(g.hits.size()))
         shape = g.hits[g.hoverHit].kind == Text ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT : (g.hits[g.hoverHit].kind == Widgets || (g.hits[g.hoverHit].kind == DisplayMap && g.hits[g.hoverHit].opt < 100)) ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
     if (shape == g.cursorShape) return;
@@ -5511,6 +5527,7 @@ void motion() {
     if (g.dragHit >= 0) { setSliderFrom(g.dragHit, false); return; }
     int side = -1, hit = -1;
     const bool onClose = closeRect().contains(g.px, g.py);
+    const int onWin = winHit(g.px, g.py);
     const bool onSearch = searchRect().contains(g.px, g.py), onSearchClear = g.searchOpen && searchClearRect().contains(g.px, g.py);
     if (g.px != g.searchPointerX || g.py != g.searchPointerY) {  // the mouse chooses only when it moves: the keys keep the choice while it rests (a redraw asks again)
         g.searchPointerX = g.px;
@@ -5542,8 +5559,9 @@ void motion() {
         g.dirty = true;
         updateCursor();
     }
-    if (side != g.hoverSide || hit != g.hoverHit || onClose != g.hoverClose) {
+    if (side != g.hoverSide || hit != g.hoverHit || onClose != g.hoverClose || onWin != g.hoverWin) {
         g.hoverClose = onClose;
+        g.hoverWin = onWin;
         g.hoverSide = side;
         g.hoverHit = hit;
         g.dirty = true;
@@ -5599,6 +5617,7 @@ bool searchClick() {
 void click() {
     if (searchClick()) return;
     if (closeRect().contains(g.px, g.py)) { commitText(); g.running = false; return; }
+    if (const int w = winHit(g.px, g.py)) { w == 1 ? winctl::toggleMaximize(g.toplevel) : winctl::minimize(g.toplevel); return; }
     const auto sr = sideRects();
     for (size_t i = 0; i < sr.size(); i++)
         if (sr[i].contains(g.px, g.py)) { switchPage(i < g.pages.size() ? static_cast<int>(i) : profilePage()); return; }
@@ -5944,7 +5963,8 @@ void onXdgConfigure(void*, xdg_surface* s, uint32_t serial) {
     g.dirty = true;
 }
 const xdg_surface_listener kXdgSurfaceListener = {onXdgConfigure};
-void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array*) {
+void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array* states) {
+    winctl::track(states);
     if (w > 0 && h > 0) { g.width = std::max(720, w); g.height = std::max(480, h); }
     g.dirty = true;
 }

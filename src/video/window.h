@@ -314,6 +314,8 @@ void onClick(uint32_t button) {
     switch (g.hoverId) {
         case BtnOpen: startOpenDialog(); return;
         case BtnClose: g.running = false; return;
+        case BtnMinimize: winctl::minimize(g.toplevel); return;
+        case BtnMaximize: winctl::toggleMaximize(g.toplevel); return;
         case BtnPlay: togglePause(); return;
         case BtnPrev: navigate(-1); return;
         case BtnNext: navigate(1); return;
@@ -413,7 +415,8 @@ void onWmPing(void*, xdg_wm_base* wm, uint32_t serial) { xdg_wm_base_pong(wm, se
 const xdg_wm_base_listener kWmListener = {onWmPing};
 void onXdgConfigure(void*, xdg_surface* s, uint32_t serial) { xdg_surface_ack_configure(s, serial); g.configured = true; g.dirty = true; }
 const xdg_surface_listener kXdgSurfaceListener = {onXdgConfigure};
-void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array*) {
+void onTopConfigure(void*, xdg_toplevel*, int32_t w, int32_t h, wl_array* states) {
+    winctl::track(states);
     if (w > 0 && h > 0) { g.width = std::max(kMinW, w); g.height = std::max(kMinH, h); }
     g.dirty = true;
 }

@@ -309,6 +309,7 @@ void drawHeader(cairo_t* cr, int W) {
     double rx = W - kPad - h;
     discButton(cr, {rx, y, h, h}, BtnClose, "close-circle", false, true);
     rx -= h + 6;
+    winctl::buttons(rx, h, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { discButton(cr, {bx, y, h, h}, id, ic); });
     discButton(cr, {rx, y, h, h}, BtnSave, "diskette", false, false, 0, g.image && g.edits.dirty());
     rx -= h + 6;
     discButton(cr, {rx, y, h, h}, BtnTrash, "trash-bin-2", false, false, 0, !g.path.empty());
@@ -376,7 +377,7 @@ void drawDialog(cairo_t* cr, int W, int H) {
 
 void drawWindow(cairo_t* cr, int W, int H) {
     g.hits.clear();
-    cairo_rectangle(cr, 0, 0, W, H);
+    winctl::windowPath(cr, W, H);
     src(cr, color(g.fullscreen ? "surface_container_lowest" : "background"));
     cairo_fill(cr);
     Rect canvas;

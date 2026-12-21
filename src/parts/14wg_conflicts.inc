@@ -16,9 +16,10 @@ constexpr CfKnown kCfKnown[] = {
 
 struct CfGeom { Rect later, never, close; double h; };
 constexpr double kCfgW = 420, kCfgPad = 24, kCfgRow = 52, kCfgIcon = 56, kCfgHint = 34;
-CfGeom cfGeom(size_t count) {
+constexpr double kCfgKdeExtra = 64;  // the longer text of the KDE question
+CfGeom cfGeom(size_t count, bool kde = false) {
     CfGeom g;
-    const double listY = kCfgPad + kCfgIcon + 12 + 30 + 14 + 40 + 12;
+    const double listY = kCfgPad + kCfgIcon + 12 + 30 + 14 + 40 + 12 + (kde ? kCfgKdeExtra : 0);
     const double by = listY + count * kCfgRow + 6 + kCfgHint + 16;
     g.h = by + 40 + kCfgPad;
     g.close = {kCfgW - kCfgPad - 118, by, 118, 40};
@@ -55,7 +56,7 @@ const wl_buffer_listener kCfBuffer = {cfBufferRelease};
 void drawConflicts(App& app) {
     CfState& S = app.cf;
     if (!S.surface || !S.configured) return;
-    const CfGeom G = cfGeom(S.items.size());
+    const CfGeom G = cfGeom(S.items.size(), S.kde);
     const int W = static_cast<int>(kCfgW), H = static_cast<int>(std::ceil(G.h));
     hidpi::Frame shmf;
     if (!hidpi::begin(shmf, W, H, S.scale.factor(), "end4pC-conflicts")) return;
@@ -73,9 +74,9 @@ void drawConflicts(App& app) {
     cairo_arc(cr, kCfgW / 2, kCfgPad + kCfgIcon / 2, kCfgIcon / 2, 0, 2 * M_PI);
     setSource(cr, app.color("tertiary_container"));
     cairo_fill(cr);
-    drawIcon(cr, "danger-triangle", kCfgW / 2 - 15, kCfgPad + kCfgIcon / 2 - 15, 30, app.color("on_tertiary_container"));
+    drawIcon(cr, S.kde ? "monitor" : "danger-triangle", kCfgW / 2 - 15, kCfgPad + kCfgIcon / 2 - 15, 30, app.color("on_tertiary_container"));
     const double ty = kCfgPad + kCfgIcon + 12;
-    clkText(cr, L, i18n::tr("Programs that can conflict"), 22, false, kCfgPad, ty + 15, app.color("on_surface"), 1, kCfgW - 2 * kCfgPad, 1);
+    clkText(cr, L, S.kde ? i18n::tr("Use end4pC as your KDE desktop?") : i18n::tr("Programs that can conflict"), 22, false, kCfgPad, ty + 15, app.color("on_surface"), 1, kCfgW - 2 * kCfgPad, 1);
     PangoLayout* B = pango_cairo_create_layout(cr);
     PangoFontDescription* fd2 = pango_font_description_from_string("Sans");
     pango_font_description_set_absolute_size(fd2, 14 * PANGO_SCALE);
@@ -83,12 +84,13 @@ void drawConflicts(App& app) {
     pango_font_description_free(fd2);
     pango_layout_set_width(B, static_cast<int>((kCfgW - 2 * kCfgPad) * PANGO_SCALE));
     pango_layout_set_alignment(B, PANGO_ALIGN_CENTER);
-    pango_layout_set_text(B, i18n::tr("These run next to end4pC and can fight with it for the notifications, the wallpaper or the bar."), -1);
+    pango_layout_set_text(B, S.kde ? i18n::tr("The shell would replace the KDE panel, the notifications, the polkit agent and your KDE shortcuts. Everything is kept in a backup and can be undone with: end4pC kde disable")
+                                   : i18n::tr("These run next to end4pC and can fight with it for the notifications, the wallpaper or the bar."), -1);
     setSource(cr, app.color("on_surface_variant"));
     cairo_move_to(cr, kCfgPad, ty + 40);
     pango_cairo_show_layout(cr, B);
     g_object_unref(B);
-    double y = ty + 30 + 14 + 40 + 12;
+    double y = ty + 30 + 14 + 40 + 12 + (S.kde ? kCfgKdeExtra : 0);
     for (const CfItem& it : S.items) {
         roundedRect(cr, kCfgPad, y, kCfgW - 2 * kCfgPad, kCfgRow - 8, 16);
         setSource(cr, app.color("surface_container"));
@@ -104,7 +106,8 @@ void drawConflicts(App& app) {
     pango_font_description_free(hf);
     pango_layout_set_width(Hn, static_cast<int>((kCfgW - 2 * kCfgPad) * PANGO_SCALE));
     pango_layout_set_alignment(Hn, PANGO_ALIGN_CENTER);
-    pango_layout_set_text(Hn, i18n::tr("They can start again with your session: take them out of your startup apps."), -1);
+    pango_layout_set_text(Hn, S.kde ? i18n::tr("Not now asks again at the next login. Never ask keeps KDE as it is.")
+                                    : i18n::tr("They can start again with your session: take them out of your startup apps."), -1);
     setSource(cr, app.color("on_surface_variant"), 0.85);
     cairo_move_to(cr, kCfgPad, y + 6);
     pango_cairo_show_layout(cr, Hn);
@@ -122,7 +125,7 @@ void drawConflicts(App& app) {
     };
     button(G.later, i18n::tr("Not now"), 100, false);
     button(G.never, i18n::tr("Never ask"), 101, false);
-    button(G.close, i18n::tr("Close them"), 102, true);
+    button(G.close, S.kde ? i18n::tr("Use it") : i18n::tr("Close them"), 102, true);
     g_object_unref(L);
     cairo_destroy(cr);
     wl_buffer* buffer = hidpi::buffer(shmf, app.shm);
@@ -142,6 +145,7 @@ void closeConflicts(App& app) {
     S.configured = false;
     S.hover = -1;
     S.items.clear();
+    S.kde = false;
     app.onCf = false;
 }
 
@@ -154,6 +158,8 @@ void onCfConfigure(void* d, zwlr_layer_surface_v1* layer, uint32_t serial, uint3
 void onCfClosed(void* d, zwlr_layer_surface_v1*) { closeConflicts(*static_cast<App*>(d)); }
 const zwlr_layer_surface_v1_listener kCfListener = {onCfConfigure, onCfClosed};
 
+size_t cfOpenCard(App& app, bool kde);
+
 // Opens the card for what runs now; returns how many programs it lists (nothing is opened when there are none).
 size_t openConflicts(App& app, bool all) {
     CfState& S = app.cf;
@@ -161,8 +167,15 @@ size_t openConflicts(App& app, bool all) {
     closeConflicts(app);
     S.items = cfScan(all);
     if (S.items.empty()) return 0;
+    cfOpenCard(app, false);
+    return S.items.size();
+}
+
+size_t cfOpenCard(App& app, bool kde) {
+    CfState& S = app.cf;
     S.hover = -1;
-    const CfGeom G = cfGeom(S.items.size());
+    S.kde = kde;
+    const CfGeom G = cfGeom(S.items.size(), S.kde);
     const Bar* bar = mainBar(app);
     S.surface = wl_compositor_create_surface(app.compositor);
     attachScale(app, S.scale, S.surface, [&app] { drawConflicts(app); });
@@ -173,16 +186,43 @@ size_t openConflicts(App& app, bool all) {
     zwlr_layer_surface_v1_set_keyboard_interactivity(S.layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
     zwlr_layer_surface_v1_add_listener(S.layer, &kCfListener, &app);
     wl_surface_commit(S.surface);
-    return S.items.size();
+    return 1;
 }
+
+// KDE Plasma: the shell only takes the desktop over (panel, notifications, polkit, shortcuts, wallpaper) once the user said yes.
+// ~/.local/state/end4pC/kde-mode holds "on" or "off" (never ask); no file means nobody was asked yet. `end4pC kde enable|disable` (kde/setup.sh) writes it.
+std::string kdeModeFile() { return stateDir() + "/kde-mode"; }
+bool kdeModeOn() {
+    std::ifstream f(kdeModeFile());
+    std::string mode;
+    std::getline(f, mode);
+    return mode == "on";
+}
+bool kdeModeAsked() { return access(kdeModeFile().c_str(), F_OK) == 0; }
+std::string kdeSetupScript() { return assetsDir() + "/../kde/setup.sh"; }
 
 // At the first start of a session: look once, and say nothing when nothing runs.
 void conflictsStartupCheck(App& app) {
+    if (wmKind() == Wm::Kde && !kdeModeAsked()) {  // the question comes first, and only until it was answered (once per login: "Not now")
+        const std::string asked = runtimeDir() + "/end4pC-kde-asked";
+        if (access(asked.c_str(), F_OK) == 0) return;
+        if (FILE* m = std::fopen(asked.c_str(), "w")) std::fclose(m);
+        closeConflicts(app);
+        app.cf.items.clear();
+        cfOpenCard(app, true);
+        return;
+    }
     if (!app.cfg.conflictCheck) return;
     const std::string marker = runtimeDir() + "/end4pC-conflicts-checked";
     if (access(marker.c_str(), F_OK) == 0) return;
     if (FILE* m = std::fopen(marker.c_str(), "w")) std::fclose(m);
     openConflicts(app, false);
+}
+
+void cfUseKde(App& app) {  // kde/setup.sh does the changes (with backups) and the shell starts again to take the desktop
+    const std::string script = kdeSetupScript();
+    runDetached({"sh", "-c", "\"$1\" enable && \"$2\" restart", "sh", script.c_str(), (assetsDir() + "/../build/end4pC").c_str()});
+    closeConflicts(app);
 }
 
 void cfCloseThem(App& app) {
@@ -193,13 +233,18 @@ void cfCloseThem(App& app) {
 
 void cfNeverAsk(App& app) {
     mkdir(stateDir().c_str(), 0755);
+    if (app.cf.kde) {
+        if (std::ofstream f(kdeModeFile()); f) f << "off\n";
+        closeConflicts(app);
+        return;
+    }
     std::ofstream f(cfIgnorePath(), std::ios::app);
     for (const CfItem& it : app.cf.items) f << it.comm << "\n";
     closeConflicts(app);
 }
 
 int cfHit(const App& app, double x, double y) {
-    const CfGeom G = cfGeom(app.cf.items.size());
+    const CfGeom G = cfGeom(app.cf.items.size(), app.cf.kde);
     return G.later.contains(x, y) ? 100 : G.never.contains(x, y) ? 101 : G.close.contains(x, y) ? 102 : -1;
 }
 
@@ -213,5 +258,5 @@ void cfButton(App& app, uint32_t button, bool pressed) {
     const int hit = cfHit(app, app.pointerX, app.pointerY);
     if (hit == 100) closeConflicts(app);
     else if (hit == 101) cfNeverAsk(app);
-    else if (hit == 102) cfCloseThem(app);
+    else if (hit == 102) { if (app.cf.kde) cfUseKde(app); else cfCloseThem(app); }
 }

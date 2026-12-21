@@ -500,7 +500,7 @@ void drawToast(cairo_t* cr, int W, int H) {
 
 void drawWindow(cairo_t* cr, int W, int H) {
     g.hits.clear();
-    cairo_rectangle(cr, 0, 0, W, H);  // (square: the compositor rounds the corners of its windows)
+    winctl::windowPath(cr, W, H);
     src(cr, color("background"));
     cairo_fill(cr);
     // The header: the buttons, the tabs, search and close.
@@ -514,7 +514,10 @@ void drawWindow(cairo_t* cr, int W, int H) {
     x += h + 6;
     discButton(cr, {x, y, h, h}, BtnSave, "diskette", false, false, 0, !doc().readOnly);
     x += h + 14;
-    const double closeX = W - kPad - h, findX = closeX - 6 - h;
+    const double closeX = W - kPad - h;
+    double rx = closeX - 6 - h;
+    winctl::buttons(rx, h, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { discButton(cr, {bx, y, h, h}, id, ic); });
+    const double findX = rx;
     drawTabs(cr, x, findX - 12);
     discButton(cr, {findX, y, h, h}, BtnFind, "magnifer", g.findOpen);
     discButton(cr, {closeX, y, h, h}, BtnClose, "close-circle", false, true);

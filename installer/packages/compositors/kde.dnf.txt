@@ -1,0 +1,7 @@
+# KDE Plasma: what the shell needs to run as the desktop of a Plasma (Wayland) session. gpu-screen-recorder (screen recording) is not in Fedora's repositories.
+plasma-desktop
+xdg-desktop-portal-kde
+spectacle
+kscreen
+qt6-qttools
+python3-gobject

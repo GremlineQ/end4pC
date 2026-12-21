@@ -44,6 +44,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "util.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -57,7 +58,7 @@ constexpr int kDefaultW = 1100, kDefaultH = 660, kMinW = 640, kMinH = 400;
 constexpr double kPad = 20;
 constexpr double kHideAfter = 2.8;  // seconds without the mouse moving before the controls go away (while it plays)
 
-enum Id { None, BtnOpen, BtnClose, BtnPlay, BtnPrev, BtnNext, BtnMute, Volume, BtnSpeed, BtnAuto, BtnSubs, BtnAudio, BtnFull, Seek, Canvas };
+enum Id { None, BtnOpen, BtnClose, BtnMinimize, BtnMaximize, BtnPlay, BtnPrev, BtnNext, BtnMute, Volume, BtnSpeed, BtnAuto, BtnSubs, BtnAudio, BtnFull, Seek, Canvas };
 struct Hit { Rect r; int id; };
 
 struct Buffer {

@@ -21,6 +21,7 @@ end4pC help                     the built-in summary
 |---|---|
 | `ping` | Prints `pong` when the shell runs |
 | `restart` / `quit` | Restart or stop the shell |
+| `kde [enable\|disable\|status]` | KDE Plasma only: use the shell as the desktop, give it back to KDE, or see which (see [kde/README.md](../kde/README.md)) |
 | `config` | Print the settings in use |
 | `set <key> <value>` | Change any key of `config.json` and apply it live |
 | `applytheme [image]` | Regenerate the palette from the wallpaper (no path: the one in use) |

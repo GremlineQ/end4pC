@@ -52,6 +52,7 @@
 #include "model.h"
 #include "txn.h"
 #include "xdg-shell-client-protocol.h"
+#include "../gui/winctl.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -65,7 +66,7 @@ using sw::Source;
 constexpr int kDefaultW = 1100, kDefaultH = 760, kMinW = 720, kMinH = 520;
 constexpr double kPad = 16, kHead = 44, kTabsY = 76, kTabH = 36, kContentY = 126, kRadius = 28;
 
-enum Id { None, BtnSettings, BtnHelp, BtnClose, SearchBox, SearchClear, TabBtn, FilterBtn, CatBtn, Card, HeroCard, ToggleBtn, AurHelperBtn, DialogClose, DialogMain, DialogSecond, DialogThird, PackageWebsite, AurPageLink, AurConfirm, AurRetry,
+enum Id { None, BtnSettings, BtnHelp, BtnClose, BtnMinimize, BtnMaximize, SearchBox, SearchClear, TabBtn, FilterBtn, CatBtn, Card, HeroCard, ToggleBtn, AurHelperBtn, DialogClose, DialogMain, DialogSecond, DialogThird, PackageWebsite, AurPageLink, AurConfirm, AurRetry,
           AurCopy, UpdateAll, UpdateWithAur, Refresh, TransactionDetails, TransactionClose, TransactionYes, TransactionNo, TransactionSend, Scrim, Content };
 struct Hit { Rect r; int id, arg; };
 #include "../gui/pageslide.h"

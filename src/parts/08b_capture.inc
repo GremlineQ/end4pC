@@ -899,7 +899,8 @@ cairo_surface_t* capFreezeOutput(const std::string& monitor) {
     close(fd);
 
     // Decode the private working file immediately. Only the final crop is compressed.
-    captureArgv({"grim", "-l", "0", "-o", monitor, shot});
+    if (wmKind() == Wm::Kde) captureArgv({"spectacle", "-b", "-n", "-m", "-o", shot});  // (KWin has no wlr-screencopy for grim)
+    else captureArgv({"grim", "-l", "0", "-o", monitor, shot});
     cairo_surface_t* image = capLoadShot(shot);
     unlink(shot.c_str());
     return image;

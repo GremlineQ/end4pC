@@ -1488,6 +1488,10 @@ void runUpdatesTerminal(App& app) {
 }
 
 void startLock() {
+    if (wmKind() == Wm::Kde) {  // KWin has no ext-session-lock: Plasma's own locker answers logind's lock request
+        runDetached({"loginctl", "lock-session"});
+        return;
+    }
     char exe[4096];
     const ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     std::string path = n > 0 ? std::string(exe, n) : "";

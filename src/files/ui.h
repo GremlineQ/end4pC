@@ -247,7 +247,10 @@ void drawHeader(cairo_t* cr, int W) {
     discButton(cr, {x, y, h, h}, BtnUp, "alt-arrow-up", false, false, 0, pane().cwd != "/" && !inTrash());
     x += h + 12;
     const double right = W - kPad;
-    const double closeX = right - h, settingsX = closeX - 6 - h, sortX = settingsX - 6 - h;
+    const double closeX = right - h;
+    double rx = closeX - 6 - h;
+    winctl::buttons(rx, h, BtnMinimize, BtnMaximize, [&](double bx, int id, const char* ic) { discButton(cr, {bx, y, h, h}, id, ic); });
+    const double settingsX = rx, sortX = settingsX - 6 - h;
     const double splitX = sortX - 6 - h;
     const bool repo = !g.pick.on && isRepoRoot(pane().cwd);
     const double gitX = splitX - 6 - h;
@@ -1548,7 +1551,7 @@ void drawWindow(cairo_t* cr, int W, int H) {
     g.hits.clear();
     g.addressHints.anchor = {};
     g.animating = false;
-    cairo_rectangle(cr, 0, 0, W, H);  // (square: the compositor rounds the corners of its windows)
+    winctl::windowPath(cr, W, H);
     src(cr, color("background"));
     cairo_fill(cr);
     drawHeader(cr, W);
