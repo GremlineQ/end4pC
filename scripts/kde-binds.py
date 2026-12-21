@@ -194,10 +194,21 @@ def run_command(command):
     subprocess.Popen(["bash", "-c", command], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def translate_for_kde(command):
+    """The commands of the table written for Hyprland (grim, slurp, hyprctl) do not work under KWin: the shell's own commands do the same."""
+    if "grim -o" in command and "hyprctl activeworkspace" in command:  # Print: the screen that has the focus (saved in Pictures/Screenshots and copied)
+        return f"{shlex_quote(SHELL)} {shlex_quote('screenshot screen')}"
+    if "slurp" in command and "tesseract" in command:  # the text of an area (OCR)
+        return f"{shlex_quote(SHELL)} {shlex_quote('screenshot ocr')}"
+    if command.strip() == "hyprctl kill":  # click a window to kill it: KWin's Kill Window
+        return "qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut 'Kill Window'"
+    return command
+
+
 def perform(bind, variables):
     kind, arg = bind.kind, bind.arg
     if kind == "exec":
-        run_command(expand(arg, variables))
+        run_command(translate_for_kde(expand(arg, variables)))
     elif kind == "shell" and arg in KWIN_FOR_SHELL:
         kwin_action(KWIN_FOR_SHELL[arg])
     elif kind == "shell":

@@ -85,7 +85,7 @@ The shell's table (`hyprland/binds.default.tsv`, or your copy `~/.config/hypr/ke
 `scripts/kde-binds.py` (started and stopped by the shell) registers every bind as a global shortcut of the component `end4pC` in KGlobalAccel.
 `{terminal}`, `{fileManager}` and the other variables come from `~/.config/hypr/hyprland/variables.lua` and `custom/variables.lua`; `{lock}` is
 `loginctl lock-session`. Window and desktop binds are KWin actions: close, fullscreen, focus left/right/up/down, move to a tile, go to desktop N and
-send the window to desktop N. The tap of the Super key opens the launcher. `SIGHUP` makes the helper read the table again (Tools does it after every
+send the window to desktop N. The tap of the Super key opens the launcher. **Print** (and Ctrl+Print) takes a screenshot of the screen that has the focus, Super+Shift+X reads the text of an area (OCR) and Super+Shift+Alt+Q kills a window: the table's commands written for Hyprland (`grim`, `slurp`, `hyprctl`) are swapped for the shell's own on KDE. `SIGHUP` makes the helper read the table again (Tools does it after every
 change), `SIGUSR1` lets go of every key while Tools records a new one, `SIGUSR2` takes them back, and `scripts/kde-binds.py restore` gives back the
 shortcuts it took.
 
